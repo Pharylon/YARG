@@ -151,6 +151,7 @@ namespace YARG.Player
             }
 
             var deviceInfo = BindingsContainer.GetDeviceInfoForProfile(profile);
+            deviceInfo.ReleaseRemovedControllers();
             if (resolveDevices)
             {
                 deviceInfo.ResolveDevices();
@@ -485,9 +486,11 @@ namespace YARG.Player
 
         private static void OnDeviceRemoved(InputDevice device)
         {
-            foreach (var player in _players)
+            // Every profile, not only the players: a profile that is not in the game still holds the
+            // controllers it had, and binding one that is gone fails when the profile connects again
+            foreach (var profile in _profiles)
             {
-                player.DeviceInfo.OnControllerRemoved(device);
+                BindingsContainer.GetDeviceInfoForProfile(profile).OnControllerRemoved(device);
             }
         }
 
