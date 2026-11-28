@@ -586,6 +586,29 @@ namespace YARG.Input
             NotifyControllerRemoved(controller);
         }
 
+        /// <summary>
+        ///     Controllers that are no longer connected go back to being remembered ones.
+        /// </summary>
+        public void ReleaseRemovedControllers()
+        {
+            foreach (var controller in _controllers.ToArray())
+            {
+                if (controller.added)
+                {
+                    continue;
+                }
+
+                _controllers.Remove(controller);
+                _selectedGameplayBindings.Remove(controller);
+                if (FindSerializedIndex(controller) < 0)
+                {
+                    _unresolvedControllers.Add(controller.Serialize());
+                }
+
+                NotifyControllerRemoved(controller);
+            }
+        }
+
         public void RefreshGameMode()
         {
             foreach (var controller in _controllers)
