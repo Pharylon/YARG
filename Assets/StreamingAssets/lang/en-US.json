@@ -387,14 +387,15 @@
         "Retail": {
             "ShowAll": "Show All Songs",
             "ShowUnlocked": "Show Unlocked Songs",
-            "Closer": "Closer",
-            "CloserLocked": "Get {0} stars on every song of the gig to pick its closer",
-            "CloserPick": "Pick a Closer",
-            "CloserPlayed": "Closer: {0}",
+            "Closer": "Finale",
+            "CloserLocked": "Get {0} stars on every song of the gig to pick its finale",
+            "CloserPick": "Pick a Finale",
+            "CloserPlayed": "Finale: {0}",
             "CloserPlayedDetail": "{0}  ·  Unlocked for Quickplay",
             "Substitute": "Play Another Song Instead",
             "SubstituteTitle": "Instead of {0}",
-            "ScoreCloser": "Closer played. The song is unlocked for Quickplay."
+            "ScoreCloser": "Finale played. The song is unlocked for Quickplay.",
+            "ScoreCloserPlain": "Finale played."
         },
         "Career": {
             "StarProgress": "{0} / {1}",
@@ -2508,7 +2509,7 @@
             },
             "RetailMode": {
                 "Name": "Retail Mode",
-                "Description": "Play YARG like a game with songs to unlock. Quickplay only lists songs you have completed in a career, and Game Modes becomes the first entry of the main menu, with Quickplay inside it. Songs outside the setlists are unlocked by picking them as a gig's closer, or by playing them in place of a bonus gig's song."
+                "Description": "Play YARG like a game with songs to unlock. Quickplay only lists songs you have completed in a career, and Game Modes becomes the first entry of the main menu, with Quickplay inside it. Songs outside the setlists are unlocked by picking them as a gig's finale, or by playing them in place of a bonus gig's song."
             },
             "SaveScoresWithBots": {
                 "Name": "Save Scores with Bots",

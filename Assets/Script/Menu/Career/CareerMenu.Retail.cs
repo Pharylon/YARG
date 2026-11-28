@@ -9,18 +9,18 @@ using YARG.Song;
 
 namespace YARG.Menu.Career
 {
-    // Retail mode in the gig list (see YARG.Career.RetailMode): the two ways to unlock a song that is
-    // in no setlist. A gig's closer: once every song of the gig has 3 stars, the players pick any song
+    // The two ways to play a song that is in no setlist (and, in retail mode, to unlock it: see
+    // YARG.Career.RetailMode). They are offered whether or not retail mode is on. A gig's closer (called its finale on screen): once every song of the gig has 3 stars, the players pick any song
     // to close it out. A bonus gig's songs: any song can be played in place of one of them.
     public partial class CareerMenu
     {
         /// <summary>
-        /// The row that ends a gig's list in retail mode: what its closer was, or the offer to pick
-        /// one, or what it takes to get to. Null outside retail mode.
+        /// The row that ends a gig's list: what its closer was, or the offer to pick one, or what it
+        /// takes to get to. Null for a gig without songs.
         /// </summary>
         private ShowViewType CloserRow(CareerTier tier, int tierIndex, CareerEvaluation.TierResult result)
         {
-            if (!RetailMode.Enabled || tier.Songs is null || tier.Songs.Length == 0)
+            if (tier.Songs is null || tier.Songs.Length == 0)
             {
                 return null;
             }
@@ -32,7 +32,10 @@ namespace YARG.Menu.Career
                 var song = closer.SongChecksum is null ? null : FindSong(HashWrapper.Create(closer.SongChecksum));
                 var name = song is null ? Localize.Key("Menu.Career.SongMissing") : song.Name.ToString();
                 return new ShowViewType(tier.Id, Localize.KeyFormat("Menu.Retail.CloserPlayed", name),
-                    song is null ? string.Empty : Localize.KeyFormat("Menu.Retail.CloserPlayedDetail", song.Artist),
+                    // Unlocking only means something in retail mode
+                    song is null ? string.Empty : RetailMode.Enabled
+                        ? Localize.KeyFormat("Menu.Retail.CloserPlayedDetail", song.Artist)
+                        : song.Artist.ToString(),
                     true, () =>
                     {
                         if (song is not null)
@@ -78,11 +81,11 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// The selected gig offers "Play Another Song Instead": retail mode, on a bonus gig.
+        /// The selected gig offers "Play Another Song Instead": a bonus or themed gig.
         /// </summary>
         private bool SubstituteOffered()
         {
-            if (!RetailMode.Enabled || _career is null)
+            if (_career is null)
             {
                 return false;
             }
@@ -130,7 +133,7 @@ namespace YARG.Menu.Career
         /// </summary>
         private void PickSubstitute()
         {
-            if (!RetailMode.Enabled || _career is null || _videoPlaying || CurrentSelection is not SongViewType row ||
+            if (_career is null || _videoPlaying || CurrentSelection is not SongViewType row ||
                 row.TierIndex >= _career.Tiers.Count)
             {
                 return;
@@ -160,12 +163,12 @@ namespace YARG.Menu.Career
         }
 
         /// <summary>
-        /// Retail mode lets a gig's songs be swapped for others: any song in a bonus gig, a song that
-        /// fits the theme in a themed gig.
+        /// A gig whose songs can be swapped for others: any song in a bonus gig, a song that fits the
+        /// theme in a themed gig.
         /// </summary>
         private static bool SwapsAllowed(CareerTier tier)
         {
-            return RetailMode.Enabled && tier is not null && (tier.IsBonus || tier.Theme is { IsEmpty: false });
+            return tier is not null && (tier.IsBonus || tier.Theme is { IsEmpty: false });
         }
 
         /// <summary>
