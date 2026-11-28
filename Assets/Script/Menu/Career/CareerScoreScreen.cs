@@ -20,10 +20,11 @@ namespace YARG.Menu.Career
             var context = GlobalVariables.State.CurrentCareer;
             var outcome = CareerSongOutcome.Last;
 
-            // A gig's closer: it earns nothing but the song itself.
+            // A gig's closer ("finale" on screen): it earns nothing but, in retail mode, the song itself.
             if (context is { Closer: true })
             {
-                return RetailMode.LastCloser is null ? null : Localize.Key("Menu.Retail.ScoreCloser");
+                return RetailMode.LastCloser is null ? null
+                    : Localize.Key(RetailMode.Enabled ? "Menu.Retail.ScoreCloser" : "Menu.Retail.ScoreCloserPlain");
             }
 
             if (context is null || outcome is null ||

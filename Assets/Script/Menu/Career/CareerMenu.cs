@@ -392,7 +392,7 @@ namespace YARG.Menu.Career
                     viewList.Add(ShowRow(tier, reveal, startShow));
                 }
 
-                // Retail mode: the gig ends with its closer.
+                // The gig ends with its closer ("finale" on screen).
                 var closerRow = CloserRow(tier, tierIndex, result);
 
                 for (var songIndex = 0; songIndex < tier.Songs.Length; songIndex++)

@@ -311,7 +311,7 @@ case. A song with no year never fits a year range.
 
 What the theme does:
 
-- **Swaps (retail mode).** In retail mode the songs of a bonus gig or a themed gig can be played as
+- **Swaps.** The songs of a bonus gig or a themed gig can be played as
   another song (Orange, "Play Another Song Instead"). In a themed gig the replacement must fit the theme;
   in an unthemed bonus gig it can be any song. The result counts for the song it replaced.
 - **User picks.** `"UserPicks": 3` adds three more songs to the gig that the players choose from their
