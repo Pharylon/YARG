@@ -43,7 +43,8 @@ namespace YARG.Menu.DifficultySelect
             OpenLane,
             Accessibility,
             Harmony,
-            ManageControllers
+            ManageControllers,
+            Microphones
         }
 
         // Modifiers relocated from the Modifiers menu to the Accessibility menu.
@@ -184,6 +185,7 @@ namespace YARG.Menu.DifficultySelect
                             State.OpenLane => State.Modifiers,
                             State.Modifiers or State.Accessibility => State.Adjustments,
                             State.ManageControllers => State.Instrument,
+                            State.Microphones => State.ManageControllers,
                             _ => State.Main,
                         };
                         UpdateForPlayer();
@@ -216,6 +218,9 @@ namespace YARG.Menu.DifficultySelect
             _playerIndex = 0;
             _vocalModifierSelectIndex = -1;
             ChangePlayer(0);
+
+            // Have the microphones ready for Manage Controllers
+            ScanMicrophones().Forget();
 
             _loadingPhrase.text = RichTextUtils.StripRichTextTags(
                 GlobalVariables.State.CurrentSong.LoadingPhrase, RichTextTags.BadTags);
@@ -365,6 +370,9 @@ namespace YARG.Menu.DifficultySelect
                 case State.ManageControllers:
                     CreateManageControllersMenu();
                     break;
+                case State.Microphones:
+                    CreateMicrophonesMenu();
+                    break;
             }
 
             _lastMenuState = _menuState;
@@ -460,7 +468,7 @@ namespace YARG.Menu.DifficultySelect
 
                 var instrumentItem = CreateItem(LocalizeHeader("Instrument"),
                     GetInstrumentDisplayName(player.Profile.CurrentInstrument, player.Profile.GameMode),
-                    _lastMenuState is State.Instrument or State.ManageControllers, _ringsItemPrefab, () =>
+                    _lastMenuState is State.Instrument or State.ManageControllers or State.Microphones, _ringsItemPrefab, () =>
                 {
                     _menuState = State.Instrument;
                     UpdateForPlayer();
@@ -569,7 +577,7 @@ namespace YARG.Menu.DifficultySelect
             // an instrument of another controller they hold, or another controller to take
             if (_possibleInstruments.Count <= 0 && !player.Profile.IsBot)
             {
-                CreateItem(LocalizeHeader("Instrument"), _lastMenuState is State.Instrument or State.ManageControllers, () =>
+                CreateItem(LocalizeHeader("Instrument"), _lastMenuState is State.Instrument or State.ManageControllers or State.Microphones, () =>
                 {
                     _menuState = State.Instrument;
                     UpdateForPlayer();
@@ -726,7 +734,7 @@ namespace YARG.Menu.DifficultySelect
             // ...and the controllers they are not holding
             if (!player.Profile.IsBot && player.DeviceInfo is not null)
             {
-                CreateItem(LocalizeHeader("ManageControllers"), _lastMenuState == State.ManageControllers, () =>
+                CreateItem(LocalizeHeader("ManageControllers"), _lastMenuState is State.ManageControllers or State.Microphones, () =>
                 {
                     _menuState = State.ManageControllers;
                     UpdateForPlayer();
@@ -1154,11 +1162,189 @@ namespace YARG.Menu.DifficultySelect
                 first = false;
             }
 
+            // Microphones are not input devices; they have a list of their own
+            CreateItem(LocalizeHeader("Microphones"), first || _lastMenuState == State.Microphones, () =>
+            {
+                _menuState = State.Microphones;
+                UpdateForPlayer();
+            });
+
             CreateDoneItem(() =>
             {
                 _menuState = State.Instrument;
                 UpdateForPlayer();
             });
+        }
+
+        // Every audio input, to take for this player's vocals: one nobody holds, or another player's.
+        // Listed from the last scan; the scan started here rebuilds the menu if it finds a different set.
+        private void CreateMicrophonesMenu()
+        {
+            var player = CurrentPlayer;
+            bool first = true;
+            if (_microphones is not null)
+            {
+                foreach (var microphone in _microphones)
+                {
+                    var holder = PlayerContainer.GetMicrophoneUser(microphone.Id);
+                    if (holder == player)
+                    {
+                        CreateItem(null, $"<sprite name=\"{GameMode.Vocals.ToResourceName()}\"> {microphone.DisplayName}",
+                            false, _difficultyItemPrefab, () => { }, interactable: false).UseSmallBodyText();
+                        continue;
+                    }
+
+                    string label = holder is null
+                        ? microphone.DisplayName
+                        : Localize.KeyFormat("Menu.ProfileList.StealDevice", microphone.DisplayName, holder.Profile.Name);
+
+                    var localMicrophone = microphone;
+                    var item = CreateItem(label, first, () => TakeMicrophone(player, localMicrophone));
+                    item.UseSmallBodyText();
+                    first = false;
+                }
+            }
+
+            ScanMicrophones().Forget();
+
+            CreateDoneItem(() =>
+            {
+                _menuState = State.ManageControllers;
+                UpdateForPlayer();
+            });
+        }
+
+        // Actual microphones first, then the other inputs, then the system's catch-all devices
+        private static int MicrophoneRank(YARG.Core.Audio.InputDeviceInfo microphone)
+        {
+            string name = microphone.Name ?? "";
+            if (name.StartsWith("Default", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Sound Server", StringComparison.OrdinalIgnoreCase))
+            {
+                return 3;
+            }
+
+            if (name.Contains("mic", StringComparison.OrdinalIgnoreCase))
+            {
+                return 0;
+            }
+
+            return name.Contains("USB", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+        }
+
+        // The connected microphones, as of the last scan. Null until the first scan finishes.
+        private List<YARG.Core.Audio.InputDeviceInfo> _microphones;
+        private bool _scanningMicrophones;
+
+        private async Cysharp.Threading.Tasks.UniTaskVoid ScanMicrophones()
+        {
+            if (_scanningMicrophones)
+            {
+                return;
+            }
+
+            _scanningMicrophones = true;
+            List<YARG.Core.Audio.InputDeviceInfo> found = null;
+            try
+            {
+                // Probing the audio devices is slow
+                found = await Cysharp.Threading.Tasks.UniTask.RunOnThreadPool(
+                    () => YARG.Core.Audio.GlobalAudioHandler.GetAllInputDevices());
+                await Cysharp.Threading.Tasks.UniTask.SwitchToMainThread();
+
+                // OrderBy is stable: the system's order within a rank
+                found = found.OrderBy(MicrophoneRank).ToList();
+            }
+            catch (Exception e)
+            {
+                YARG.Core.Logging.YargLogger.LogException(e, "Failed to scan microphones");
+            }
+            finally
+            {
+                _scanningMicrophones = false;
+            }
+
+            if (found is null || this == null)
+            {
+                return;
+            }
+
+            bool changed = _microphones is null || _microphones.Count != found.Count;
+            for (int i = 0; !changed && i < found.Count; i++)
+            {
+                changed = !_microphones[i].Id.Equals(found[i].Id);
+            }
+
+            _microphones = found;
+            if (changed && isActiveAndEnabled && _menuState == State.Microphones)
+            {
+                UpdateForPlayer();
+            }
+        }
+
+        // Gives the player a microphone, taking it from whoever holds it, and makes them a vocalist
+        private void TakeMicrophone(YargPlayer player, YARG.Core.Audio.InputDeviceInfo microphone)
+        {
+            var previousHolder = PlayerContainer.GetMicrophoneUser(microphone.Id);
+            if (previousHolder is not null && previousHolder != player)
+            {
+                previousHolder.DeviceInfo.RemoveMicrophone(microphone.Id);
+            }
+
+            var device = YARG.Core.Audio.GlobalAudioHandler.CreateInputDevice(microphone);
+            if (device is null)
+            {
+                YARG.Core.Logging.YargLogger.LogFormatWarning("Failed to initialize microphone `{0}`.",
+                    microphone.DisplayName);
+                DialogManager.Instance.ShowMessage("Microphone Error",
+                    $"Failed to initialize microphone:\n\n{microphone.DisplayName}\n\nPlease try again or choose a different microphone.");
+                UpdateForPlayer();
+                return;
+            }
+
+            player.DeviceInfo.AddMicrophone(device);
+
+            // A vocalist left without a microphone plays what their controller plays
+            if (previousHolder is not null && previousHolder != player &&
+                previousHolder.Profile.GameMode is GameMode.Vocals &&
+                !previousHolder.DeviceInfo.HasMicrophoneAssigned)
+            {
+                GameMode? next = null;
+                foreach (var controller in previousHolder.DeviceInfo.Controllers)
+                {
+                    next ??= previousHolder.DeviceInfo.GetGameModeToFollow(controller, false);
+                }
+
+                // A keyboard or gamepad plays anything: the mode they were in before
+                foreach (var mode in previousHolder.DeviceInfo.GetPlayableGameModes())
+                {
+                    if (next is null && mode is not GameMode.Vocals)
+                    {
+                        next = mode;
+                    }
+                }
+
+                if (next is { } nextMode)
+                {
+                    previousHolder.SetGameMode(nextMode);
+                }
+            }
+
+            player.ChooseGameMode(GameMode.Vocals);
+            StatsManager.Instance.UpdateActivePlayers();
+
+            // A player before this one who lost their microphone has to choose again
+            for (int i = 0; i < _playerIndex && i < PlayerContainer.Players.Count; i++)
+            {
+                if (PlayerContainer.Players[i] == previousHolder && previousHolder != player)
+                {
+                    _playerIndex = i;
+                    break;
+                }
+            }
+
+            _menuState = State.Main;
+            ChangePlayer(0);
         }
 
         private async Cysharp.Threading.Tasks.UniTaskVoid TakeController(YargPlayer player,

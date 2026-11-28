@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+﻿#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -336,6 +336,41 @@ namespace YARG.Dev
                 $"{profile.GameMode}/{profile.PreferredInstrument}/{profile.DifficultyFallback} | {DescribePlayers()}";
         }
 
+        /// <summary>
+        /// plug &lt;layout&gt;: connects a new virtual device of that layout (e.g. XInputGuitarRockBand), as
+        /// switching a controller on does. Nobody is given it here; the game decides.
+        /// </summary>
+        private static string PlugDevice(string argument)
+        {
+            try
+            {
+                var device = UnityEngine.InputSystem.InputSystem.AddDevice(argument.Trim());
+                return $"ok {device.name} holder={PlayerContainer.GetControllerUser(device)?.Profile.Name ?? "none"}";
+            }
+            catch (Exception e)
+            {
+                return $"error no layout '{argument}': {e.Message}";
+            }
+        }
+
+        /// <summary>
+        /// unplug &lt;name&gt;: disconnects the device whose name contains the text.
+        /// </summary>
+        private static string UnplugDevice(string argument)
+        {
+            string text = argument.Trim();
+            var device = UnityEngine.InputSystem.InputSystem.devices.FirstOrDefault(d =>
+                d.displayName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                d.name.Contains(text, StringComparison.OrdinalIgnoreCase));
+            if (device is null)
+            {
+                return $"error no device '{text}'";
+            }
+
+            UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+            return $"ok unplugged {device.name}";
+        }
+
         private static string PlayerCommand(string argument)
         {
             var words = SplitWords(argument);
@@ -424,7 +459,10 @@ namespace YARG.Dev
                     bool followed = PlayerContainer.FollowController(existing, pressed);
                     return $"ok followed={followed} {DescribePlayerDevices()}";
                 case "devices":
-                    return $"ok {DescribePlayerDevices()}";
+                    return $"ok {DescribePlayerDevices()} | microphones: " + string.Join(", ",
+                        YARG.Core.Audio.GlobalAudioHandler.GetAllInputDevices().Select(mic =>
+                            $"'{mic.DisplayName}'" + (PlayerContainer.GetMicrophoneUser(mic.Id) is { } user
+                                ? $"[{user.Profile.Name}]" : "")));
                 default:
                     return $"error unknown player command '{words[0]}'";
             }
