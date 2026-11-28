@@ -204,6 +204,12 @@ namespace YARG.Dev
                         case "players":
                             result = $"ok {DescribePlayers()}";
                             break;
+                        case "plug":
+                            result = PlugDevice(argument);
+                            break;
+                        case "unplug":
+                            result = UnplugDevice(argument);
+                            break;
                         case "dialog":
                             result = DescribeDialog();
                             break;

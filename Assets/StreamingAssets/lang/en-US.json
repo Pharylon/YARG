@@ -357,9 +357,10 @@
             "SitOut": "Sit Out",
             "Disconnect": "Disconnect",
             "ManageControllers": "Manage Controllers",
+            "Microphones": "Microphones",
             "Done": "Done",
             "WarningPlayerNoInputDevice": "This player has no input device assigned! Assign one from the Profiles menu.",
-            "WarningVocalistNoMicrophone": "This vocalist has no microphone assigned! Assign one from the Profiles menu."
+            "WarningVocalistNoMicrophone": "This vocalist has no microphone! Pick one under Instrument > Manage Controllers."
         },
         "GameModes": {
             "Options": {
@@ -867,6 +868,7 @@
             "VelocityThreshold": "Velocity Threshold",
             "StealDevice": "{0} <i>(steal from <color=#2DD9FE>{1}</color>)</i>",
             "GameModeFollowed": "{0} is now playing {1}",
+            "ControllerAssigned": "{0} assigned to {1}",
             "ControllerMenusOnly": "<alpha=#88>{0}  <size=65%><i>menus only</i></size>",
             "AddBindingSet": "ADD",
             "AddOtherBindingSet": "ADD OTHER",
