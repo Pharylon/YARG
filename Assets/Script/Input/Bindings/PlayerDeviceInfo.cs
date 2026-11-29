@@ -681,14 +681,14 @@ namespace YARG.Input
             SetActiveMenuBindingsForController(controller, bindingSet);
         }
 
-        public void SuppressDummyControllerMenuInputs(InputDevice controller)
+        public void SuppressMenuInputs(Func<InputDevice, bool> isSuppressed)
         {
-            _menuInputAggregator.SuppressController(controller);
+            _menuInputAggregator.SuppressControllers(isSuppressed);
         }
 
-        public void UnsuppressDummyControllerMenuInputs()
+        public void UnsuppressMenuInputs()
         {
-            _menuInputAggregator.UnsuppressController();
+            _menuInputAggregator.UnsuppressControllers();
         }
 
         private ReusableBindingSet GetBindingSetForController(InputDevice controller, bool menu)

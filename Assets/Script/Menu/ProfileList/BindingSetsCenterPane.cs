@@ -120,6 +120,7 @@ namespace YARG.Menu.ProfileList
         {
             InputManager.DeviceAdded += OnControllerAdded;
             InputManager.DeviceRemoved += OnControllerRemoved;
+            PlayerContainer.PlayerAdded += OnPlayerAdded;
             UpdateDummyControllerMenuSuppression();
         }
 
@@ -127,10 +128,11 @@ namespace YARG.Menu.ProfileList
         {
             InputManager.DeviceAdded -= OnControllerAdded;
             InputManager.DeviceRemoved -= OnControllerRemoved;
+            PlayerContainer.PlayerAdded -= OnPlayerAdded;
             HideContents();
             foreach (var player in PlayerContainer.Players)
             {
-                player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
+                player.DeviceInfo.UnsuppressMenuInputs();
             }
         }
 
@@ -332,6 +334,8 @@ namespace YARG.Menu.ProfileList
 
             _dummyControllerDropdown.SetValueWithoutNotify(currentIdx);
             _dummyControllerDropdown.RefreshShownValue();
+
+            UpdateDummyControllerMenuSuppression();
         }
 
         public void SetHandedness(bool lefty)
@@ -384,28 +388,39 @@ namespace YARG.Menu.ProfileList
             });
         }
 
+        // On the MIDI screen, all MIDI devices are suppressed: a drum module is several devices at once (one for
+        // all channels, plus one per channel), and the pads being bound would otherwise navigate the menu
         private void UpdateDummyControllerMenuSuppression()
         {
-            if (_dummyController is not null)
-            {
-                foreach (var player in PlayerContainer.Players)
-                {
-                    player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
+            var dummy = _dummyController;
+            Func<InputDevice, bool> isSuppressed = null;
 
-                    if (player.DeviceInfo.ContainsController(_dummyController))
-                    {
-                        player.DeviceInfo.SuppressDummyControllerMenuInputs(_dummyController);
-                        return;
-                    }
-                }
-            }
-            else
+            if (isActiveAndEnabled && _profilesMenu.CurrentBindingSetFilter is ControllerFamily.MidiDevice)
             {
-                foreach (var player in PlayerContainer.Players)
+                isSuppressed = controller => controller == dummy ||
+                    LayoutHelper.InputDeviceToControllerFamily(controller) is ControllerFamily.MidiDevice;
+            }
+            else if (isActiveAndEnabled && dummy is not null)
+            {
+                isSuppressed = controller => controller == dummy;
+            }
+
+            foreach (var player in PlayerContainer.Players)
+            {
+                if (isSuppressed is null)
                 {
-                    player.DeviceInfo.UnsuppressDummyControllerMenuInputs();
+                    player.DeviceInfo.UnsuppressMenuInputs();
+                }
+                else
+                {
+                    player.DeviceInfo.SuppressMenuInputs(isSuppressed);
                 }
             }
+        }
+
+        private void OnPlayerAdded(YargPlayer player)
+        {
+            UpdateDummyControllerMenuSuppression();
         }
     }
 }
