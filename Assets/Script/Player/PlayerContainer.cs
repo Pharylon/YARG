@@ -385,6 +385,7 @@ namespace YARG.Player
             UnityEngine.Object.FindAnyObjectByType<YARG.Menu.ProfileList.ProfileCenterPane>()?.RefreshControllers();
         }
 
+        // If several players remember the controller, the most recently used profile gets it
         private static void OnDeviceAdded(InputDevice device)
         {
             if (IsControllerTaken(device))
@@ -392,96 +393,17 @@ namespace YARG.Player
                 return;
             }
 
-            var player = ChoosePlayerForNewController(device);
-            if (player is null)
+            YargPlayer remembering = null;
+            foreach (var player in _players)
             {
-                return;
-            }
-
-            if (player.DeviceInfo.MatchesController(device))
-            {
-                player.DeviceInfo.OnControllerAdded(device);
-            }
-            else
-            {
-                player.DeviceInfo.AddController(device);
-            }
-
-            if (_players.Count > 1)
-            {
-                ToastManager.ToastInformation(Localize.KeyFormat("Menu.ProfileList.ControllerAssigned",
-                    DeviceIdentity.GetName(device), player.Profile.Name));
-            }
-        }
-
-#nullable enable
-        /// <summary>
-        /// Who gets a controller that has just been connected (or recognized). A player alone gets it.
-        /// Among several, the one whose profile remembers it, the most recently used profile first. One
-        /// that only a profile not in the game remembers is left for that profile (a button press on it
-        /// connects the profile, see <see cref="TryConnectProfile"/>); one nobody remembers goes to the
-        /// most recently used profile in the game. A controller no profile remembers is only handed out
-        /// when it is an instrument.
-        /// </summary>
-        private static YargPlayer? ChoosePlayerForNewController(InputDevice device)
-        {
-            var people = _players.Where(p => !p.IsReplay && !p.Profile.IsBot && p.DeviceInfo is not null).ToList();
-
-            if (people.Count == 1)
-            {
-                var only = people[0];
-                return only.DeviceInfo.MatchesController(device) || IsInstrument(device) ? only : null;
-            }
-
-            var remembering = MostRecentlyUsed(_players.Where(p =>
-                p.DeviceInfo is not null && p.DeviceInfo.MatchesController(device)));
-            if (remembering is not null || people.Count == 0)
-            {
-                return remembering;
-            }
-
-            if (GetProfileForDevice(device) is not null || !IsInstrument(device))
-            {
-                return null;
-            }
-
-            return MostRecentlyUsed(people);
-        }
-
-        // The later player on a tie: the one who joined last
-        private static YargPlayer? MostRecentlyUsed(IEnumerable<YargPlayer> players)
-        {
-            YargPlayer? best = null;
-            foreach (var player in players)
-            {
-                if (best is null || player.Profile.LastUsed >= best.Profile.LastUsed)
+                if (player.DeviceInfo.MatchesController(device) &&
+                    (remembering is null || player.Profile.LastUsed >= remembering.Profile.LastUsed))
                 {
-                    best = player;
+                    remembering = player;
                 }
             }
 
-            return best;
-        }
-#nullable disable
-
-        // A guitar, drum kit or keyboard, as opposed to a computer keyboard, a mouse, or a gamepad or MIDI
-        // port that does not say what it is (the player is asked about those when they add them by hand)
-        private static bool IsInstrument(InputDevice device)
-        {
-            switch (LayoutHelper.InputDeviceToControllerFamily(device))
-            {
-                case YARG.Menu.ProfileList.ControllerFamily.ComputerKeyboard:
-                case YARG.Menu.ProfileList.ControllerFamily.Mouse:
-                case YARG.Menu.ProfileList.ControllerFamily.Other:
-                    return false;
-                case YARG.Menu.ProfileList.ControllerFamily.Gamepad:
-                case YARG.Menu.ProfileList.ControllerFamily.MidiDevice:
-                    return DeviceIdentity.FitsGameMode(device, YARG.Core.GameMode.FiveFretGuitar) is true ||
-                        DeviceIdentity.FitsGameMode(device, YARG.Core.GameMode.FourLaneDrums) is true ||
-                        DeviceIdentity.FitsGameMode(device, YARG.Core.GameMode.ProKeys) is true;
-                default:
-                    return true;
-            }
+            remembering?.DeviceInfo.OnControllerAdded(device);
         }
 
         private static void OnDeviceRemoved(InputDevice device)
