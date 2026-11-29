@@ -21,15 +21,19 @@ namespace YARG.Input.Bindings
 
         public event GameInputProcessed InputProcessed;
 
-        private InputDevice _suppressedController;
-        public void SuppressController(InputDevice controller) {
-            _suppressedController = controller;
+        private Func<InputDevice, bool> _isSuppressed;
+
+        public void SuppressControllers(Func<InputDevice, bool> isSuppressed)
+        {
+            _isSuppressed = isSuppressed;
         }
 
-        public void UnsuppressController()
+        public void UnsuppressControllers()
         {
-            _suppressedController = null;
+            _isSuppressed = null;
         }
+
+        private bool IsSuppressed(RuntimeBindingSet source) => _isSuppressed?.Invoke(source.Controller) == true;
 
         public void Add(RuntimeBindingSet source)
         {
@@ -95,7 +99,7 @@ namespace YARG.Input.Bindings
 
             foreach (var source in _sources)
             {
-                if (source.Controller == _suppressedController)
+                if (IsSuppressed(source))
                 {
                     continue;
                 }
@@ -199,7 +203,7 @@ namespace YARG.Input.Bindings
 
         private void OnButtonInputProcessed(RuntimeBindingSet source, RuntimeButtonBinding button, ref GameInput input)
         {
-            if (source.Controller == _suppressedController)
+            if (IsSuppressed(source))
             {
                 return;
             }
