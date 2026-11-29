@@ -867,7 +867,6 @@
             "VelocityThreshold": "Velocity Threshold",
             "StealDevice": "{0} <i>(steal from <color=#2DD9FE>{1}</color>)</i>",
             "GameModeFollowed": "{0} is now playing {1}",
-            "ControllerAssigned": "{0} assigned to {1}",
             "ControllerMenusOnly": "<alpha=#88>{0}  <size=65%><i>menus only</i></size>",
             "AddBindingSet": "ADD",
             "AddOtherBindingSet": "ADD OTHER",

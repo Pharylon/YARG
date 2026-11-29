@@ -576,13 +576,14 @@ namespace YARG.Input
             if (!ContainsController(controller))
                 return;
 
-            // Ensure devices aren't serialized twice
-            int serializedIndex = FindSerializedIndex(controller);
-            if (serializedIndex >= 0)
-                return;
-
+            // Ensure devices aren't serialized twice. An identical controller may already be remembered,
+            // but this one must still be removed.
             _controllers.Remove(controller);
-            _unresolvedControllers.Add(controller.Serialize());
+            if (FindSerializedIndex(controller) < 0)
+            {
+                _unresolvedControllers.Add(controller.Serialize());
+            }
+
             NotifyControllerRemoved(controller);
         }
 
