@@ -61,8 +61,10 @@ for long commands such as `waitfor scene=Score`.
 ### Playtest build for the laptop
 
 The user plays on a separate Linux gaming laptop. Its shared folder is mounted here at
-`/mnt/yarg-builds`. A playtest build is a non-development build (no DevRemote), built from the
-`career-bands` branch (`Assets/Editor/DevBuild.cs` and `scripts/dev/` only exist there).
+`/mnt/yarg-builds`. A playtest build is a non-development build (no DevRemote), built from `dev`,
+which is upstream plus the fork's feature branches (`career-bands`, `profile-modes`,
+`feature/easy-kicks`). `Assets/Editor/DevBuild.cs` and `scripts/dev/` don't exist upstream, so a
+branch cut from `upstream/dev` (such as a PR fix branch) can't be built this way.
 
 1. Close the Unity editor on the project and stop the dev build (`scripts/dev/yarg-remote.sh stop`).
    Don't edit source until the build is done.
@@ -75,8 +77,8 @@ The user plays on a separate Linux gaming laptop. Its shared folder is mounted h
    ```
 
    Output: `Builds/PlaytestLinux/` (`YARG`, `YARG_Data/`, `UnityPlayer.so`, ...).
-3. Copy it to a new folder on the share named after branch and commit:
-   `cp -r Builds/PlaytestLinux /mnt/yarg-builds/YARG-career-bands-$(git rev-parse --short HEAD)`.
+3. Copy it to a new folder on the share named after the branch and commit:
+   `cp -r Builds/PlaytestLinux /mnt/yarg-builds/YARG-dev-$(git rev-parse --short HEAD)`.
    Leave older build folders alone unless the user asks to remove them.
 4. Put a `run-yarg.sh` launcher in that folder (copy the one from an earlier build folder and update
    the commit in its comment). It does `cd` to its own folder, `chmod +x ./YARG`, and
@@ -138,8 +140,8 @@ zip files. Careers (setlists) are one such type: `CareerPreset` in `Assets/Scrip
 `CareerPreset.Defaults.cs`. A `CareerSong` only references a library song (by id, hash, short name or
 artist/title tuple).
 
-**Career mode** (the main work on this fork, branch `career-bands`; design in
-`docs/career-mode-plan.md`, content format in `docs/career-authoring.md`):
+**Career mode** (the main work on this fork, feature branch `career-bands`, merged into `dev`;
+design in `docs/career-mode-plan.md`, content format in `docs/career-authoring.md`):
 
 - `Assets/Script/Career` is the pure logic: `CareerEvaluation.Evaluate(preset, snapshot)` turns the
   stored completions into unlocked tiers, stars and fans; `CareerFans`, `CareerContracts`,
