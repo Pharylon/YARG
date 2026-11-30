@@ -82,6 +82,8 @@ namespace YARG.Input
             InputSystem.onDeviceChange += OnDeviceChange;
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             LinuxDeviceIdentifier.Start();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Start();
 #endif
 
             _defaultKeyboardMenuBindings = new DefaultKeyboardMenuBindings();
@@ -123,6 +125,8 @@ namespace YARG.Input
             InputSystem.onDeviceChange -= OnDeviceChange;
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             LinuxDeviceIdentifier.Stop();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Stop();
 #endif
         }
 
@@ -201,6 +205,8 @@ namespace YARG.Input
 
 #if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
             LinuxDeviceIdentifier.Update();
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            WindowsDeviceIdentifier.Update();
 #endif
 
             // Remove any devices that happened to be actually disabled

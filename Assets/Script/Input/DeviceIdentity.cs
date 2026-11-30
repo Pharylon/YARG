@@ -22,7 +22,7 @@ namespace YARG.Input
         private static readonly Regex _midiClientPortRegex = new(@"\s(\d+):(\d+)(?=\s*(\(|$))");
 
         /// <summary>
-        /// The USB device behind a controller, where the platform can tell (see LinuxDeviceIdentifier).
+        /// The USB device behind a controller, where the platform can tell (see LinuxDeviceIdentifier and WindowsDeviceIdentifier).
         /// </summary>
         public readonly struct UsbIdentity
         {
@@ -136,9 +136,9 @@ namespace YARG.Input
                 {
                     name = GetMidiName(device.description.product ?? name);
                 }
-                else
+                else if (GetUsbProductName(device) is { } product && !IsGenericProductName(product))
                 {
-                    name = GetUsbProductName(device) ?? name;
+                    name = product;
                 }
             }
             catch (Exception e)
@@ -148,6 +148,17 @@ namespace YARG.Input
 
             _baseNames[device] = name;
             return name;
+        }
+
+        // Many third-party XInput devices pose as Microsoft's own controller and name themselves just
+        // "Controller", and a wireless receiver's name is that of the receiver, not the instrument on it.
+        // The input system's name says more than these.
+        internal static bool IsGenericProductName(string product)
+        {
+            return product.Equals("Controller", StringComparison.OrdinalIgnoreCase) ||
+                product.Equals("Xbox Controller", StringComparison.OrdinalIgnoreCase) ||
+                product.Equals("Xbox 360 Controller", StringComparison.OrdinalIgnoreCase) ||
+                product.Contains("Receiver", StringComparison.OrdinalIgnoreCase);
         }
 
         // "Alesis Drum Module:Alesis Drum Module MIDI 1 24:0 (All Channels)" -> "Alesis Drum Module MIDI 1"
@@ -225,6 +236,8 @@ namespace YARG.Input
         {
             return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
         }
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        private static string GetUsbProductName(InputDevice device) => WindowsUsbNames.GetProductName(device);
 #else
         private static string GetUsbProductName(InputDevice device) => null;
 #endif
