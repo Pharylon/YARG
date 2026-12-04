@@ -72,6 +72,11 @@ namespace YARG.Menu.Overshell
 
         private void Update()
         {
+            foreach (var card in _cardsByModel.Values)
+            {
+                card.UpdatePressedControllers();
+            }
+
             if (!_needsRefit)
             {
                 return;

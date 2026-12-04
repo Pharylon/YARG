@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XInput;
 using UnityEngine.UI;
+using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Core.Logging;
@@ -282,34 +283,13 @@ namespace YARG.Menu.ProfileList
                     DeviceIdentity.GetName(controller) :
                     Localize.KeyFormat("Menu.ProfileList.StealDevice", DeviceIdentity.GetName(controller), existingUser.Profile.Name);
 
-                // Only Windows awaits the XInput mode prompt. Non-Windows omits async to prevent CS1998 warning.
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
                 var listButton = dialog.AddListButton(text, async () =>
-#else
-                var listButton = dialog.AddListButton(text, () =>
-#endif
                 {
-                    if (existingUser is not null)
+                    xinputDialogShowing = IsXInputGamepad(controller);
+                    if (!await AssignController(player, controller))
                     {
-                        existingUser.DeviceInfo.RemoveController(controller);
+                        return;
                     }
-
-                    player.DeviceInfo.AddController(controller);
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    if (controller is XInputController xinput)
-                    {
-                        xinputDialogShowing = true;
-                        var mode = await PromptGamepadMode(xinput);
-                        if (!mode.HasValue || !xinput.added)
-                        {
-                            return;
-                        }
-
-                        var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, Profile.GameMode);
-                        player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
-                        player.DeviceInfo.SetMenuBindingsForController(controller, menu);
-                    }
-#endif
 
                     selectedController = true;
                 });
@@ -447,6 +427,67 @@ namespace YARG.Menu.ProfileList
                 var btn = dialog.AddListButton("No devices found", () => { }, closeOnClick: false);
                 btn.DisableButton();
             }
+        }
+
+        /// <summary>
+        /// Gives a controller to a player, taking it from whoever holds it. On Windows this asks what an XInput
+        /// controller is, and switches the player to the game mode the answer implies.
+        /// </summary>
+        /// <returns>False if that question was left unanswered (the controller is attached all the same).</returns>
+        public static async UniTask<bool> AssignController(YargPlayer player, InputDevice controller)
+        {
+            var existingUser = PlayerContainer.GetControllerUser(controller);
+            if (existingUser != player)
+            {
+                existingUser?.DeviceInfo.RemoveController(controller);
+                player.DeviceInfo.AddController(controller);
+            }
+
+            if (!IsXInputGamepad(controller))
+            {
+                return true;
+            }
+
+            var mode = await PromptGamepadMode((XInputController) controller);
+            if (!mode.HasValue || !controller.added)
+            {
+                return false;
+            }
+
+            // Before the bindings, which are picked for the player's game mode
+            if (GetGameMode(mode.Value) is { } gameMode)
+            {
+                DeviceHandoff.SetGameMode(player, gameMode);
+            }
+
+            var (gameplay, menu) = player.DeviceInfo.GetBindingSetsForGamepad(mode.Value, player.Profile.GameMode);
+            player.DeviceInfo.SetGameplayBindingsForController(controller, gameplay);
+            player.DeviceInfo.SetMenuBindingsForController(controller, menu);
+            return true;
+        }
+
+        private static bool IsXInputGamepad(InputDevice controller)
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return controller is XInputController;
+#else
+            return false;
+#endif
+        }
+
+        // Null for a plain gamepad, which can play anything
+        private static GameMode? GetGameMode(GamepadBindingMode mode)
+        {
+            return mode switch
+            {
+                GamepadBindingMode.CrkdGuitar_Mode1 or GamepadBindingMode.CrkdGuitar_Mode1_Fw30 or
+                    GamepadBindingMode.WiitarThing_Guitar or GamepadBindingMode.RB4InstrumentMapper_Guitar
+                    => GameMode.FiveFretGuitar,
+                GamepadBindingMode.RB4InstrumentMapper_GHLGuitar => GameMode.SixFretGuitar,
+                GamepadBindingMode.WiitarThing_Drums => GameMode.FiveLaneDrums,
+                GamepadBindingMode.RB4InstrumentMapper_Drums => GameMode.FourLaneDrums,
+                _ => null,
+            };
         }
 
         private static async UniTask<GamepadBindingMode?> PromptGamepadMode(XInputController xinput)

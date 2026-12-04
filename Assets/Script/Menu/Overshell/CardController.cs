@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using YARG.Assets.Script.Helpers;
 using YARG.Core;
 using YARG.Core.Extensions;
+using YARG.Core.Audio;
 using YARG.Core.Game;
 using YARG.Helpers.Extensions;
+using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.MusicLibrary;
@@ -32,6 +36,18 @@ namespace YARG.Menu.Overshell
 
         private readonly OvershellSession _session;
         private readonly DifficultyRing _ringTemplate;
+
+        // The connected microphones as of the last scan, for every card; null until the first scan finishes
+        private static List<InputDeviceInfo> _microphones;
+        private static bool _scanningMicrophones;
+
+        // The other player's device the steal/swap screens are about
+        private InputDevice _claimedController;
+        private InputDeviceInfo? _claimedMicrophone;
+        private YargPlayer _claimedFrom;
+
+        // Controller rows on this screen, lit up while a button on that controller is held
+        private readonly List<(CardRow Row, InputDevice Controller, string Text, bool Lit)> _controllerRows = new();
 
         private CardScreen _builtScreen;
         private CardRow _editingItem;
@@ -60,6 +76,7 @@ namespace YARG.Menu.Overshell
             int? selectedIndex = View.SelectedIndex;
 
             _editingItem = null;
+            _controllerRows.Clear();
 
             string headerText = screen switch
             {
@@ -426,6 +443,18 @@ namespace YARG.Menu.Overshell
                 case CardScreen.NoteTheme:
                 case CardScreen.HighwayPreset:
                     BuildSettingOptions(screen);
+                    break;
+                case CardScreen.Controllers:
+                    BuildControllers();
+                    break;
+                case CardScreen.Microphones:
+                    BuildMicrophones();
+                    break;
+                case CardScreen.ClaimDevice:
+                    BuildClaimDevice();
+                    break;
+                case CardScreen.SwapPick:
+                    BuildSwapPick();
                     break;
             }
         }
@@ -1025,6 +1054,15 @@ namespace YARG.Menu.Overshell
                     isCurrent: isCurrent,
                     pick: () => _session.ChangeInputMode(Model, mode));
             }
+
+            if (!player.Profile.IsBot)
+            {
+                string controllersKey = nameof(CardScreen.Controllers);
+                View.AddButton(
+                    body: Localize.Key("Menu.DifficultySelect.Band.Controllers"),
+                    picked: () => PushScreen(CardScreen.Controllers, controllersKey),
+                    focusKey: controllersKey);
+            }
         }
 
         private void BuildPresetOptions(CustomContent container, Guid current, Action<Guid> pick,
@@ -1058,6 +1096,251 @@ namespace YARG.Menu.Overshell
             {
                 View.MarkCurrent(row);
             }
+        }
+
+        // Every connected controller: one nobody holds is taken at once, another player's offers steal or swap
+        private void BuildControllers()
+        {
+            View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.Controllers"));
+
+            var player = Model.Player;
+            foreach (var controller in DeviceHandoff.Controllers)
+            {
+                string name = DeviceIdentity.GetName(controller);
+                var holder = PlayerContainer.GetControllerUser(controller);
+                if (holder == player)
+                {
+                    var row = View.AddButton(body: name, picked: PopScreen, wrapIfLong: true);
+                    View.MarkCurrent(row);
+                    TrackController(row, controller, name);
+                    continue;
+                }
+
+                if (holder is null)
+                {
+                    TrackController(View.AddButton(body: name, picked: () => TakeController(controller).Forget(),
+                        wrapIfLong: true), controller, name);
+                    continue;
+                }
+
+                string label = GetHeldLabel(name, holder);
+                TrackController(View.AddButton(
+                    body: label,
+                    picked: () =>
+                    {
+                        _claimedController = controller;
+                        _claimedMicrophone = null;
+                        _claimedFrom = holder;
+                        PushScreen(CardScreen.ClaimDevice, null);
+                    },
+                    wrapIfLong: true), controller, label);
+            }
+
+            string microphonesKey = nameof(CardScreen.Microphones);
+            View.AddButton(
+                body: Localize.Key("Menu.DifficultySelect.Band.Microphones"),
+                picked: () => PushScreen(CardScreen.Microphones, microphonesKey),
+                focusKey: microphonesKey);
+            AddDoneRow();
+        }
+
+        // Listed from the last scan; the scan started here rebuilds the screen if it finds a different set
+        private void BuildMicrophones()
+        {
+            View.AddLabel(Localize.Key("Menu.DifficultySelect.Band.Microphones"));
+
+            var player = Model.Player;
+            foreach (var microphone in _microphones ?? new List<InputDeviceInfo>())
+            {
+                var holder = PlayerContainer.GetMicrophoneUser(microphone.Id);
+                if (holder == player)
+                {
+                    View.MarkCurrent(View.AddButton(body: microphone.DisplayName, picked: PopScreen, wrapIfLong: true));
+                    continue;
+                }
+
+                if (holder is null)
+                {
+                    View.AddButton(body: microphone.DisplayName, picked: () => TakeMicrophone(microphone),
+                        wrapIfLong: true);
+                    continue;
+                }
+
+                View.AddButton(
+                    body: GetHeldLabel(microphone.DisplayName, holder),
+                    picked: () =>
+                    {
+                        _claimedController = null;
+                        _claimedMicrophone = microphone;
+                        _claimedFrom = holder;
+                        PushScreen(CardScreen.ClaimDevice, null);
+                    },
+                    wrapIfLong: true);
+            }
+
+            ScanMicrophones().Forget();
+            AddDoneRow();
+        }
+
+        // Another player's device: steal it, or (a controller) trade one of this player's for it
+        private void BuildClaimDevice()
+        {
+            string name = _claimedController != null
+                ? DeviceIdentity.GetName(_claimedController)
+                : _claimedMicrophone?.DisplayName;
+            View.AddLabel(name, wrapText: true);
+
+            string owner = _claimedFrom.Profile.Name;
+            View.AddButton(
+                body: Localize.KeyFormat("Menu.DifficultySelect.Band.StealFrom", owner),
+                picked: () =>
+                {
+                    if (_claimedController != null)
+                    {
+                        TakeController(_claimedController).Forget();
+                    }
+                    else
+                    {
+                        TakeMicrophone(_claimedMicrophone.Value);
+                    }
+                },
+                wrapIfLong: true);
+
+            var mine = Model.Player.DeviceInfo.Controllers;
+            if (_claimedController != null && mine.Count > 0)
+            {
+                View.AddButton(
+                    body: Localize.KeyFormat("Menu.DifficultySelect.Band.SwapWith", owner),
+                    picked: () =>
+                    {
+                        if (mine.Count == 1)
+                        {
+                            SwapControllers(mine[0]).Forget();
+                        }
+                        else
+                        {
+                            PushScreen(CardScreen.SwapPick, null);
+                        }
+                    },
+                    wrapIfLong: true);
+            }
+
+            AddCancelRow();
+        }
+
+        // Which of this player's controllers goes to the other player in a swap
+        private void BuildSwapPick()
+        {
+            View.AddLabel(Localize.KeyFormat("Menu.DifficultySelect.Band.SwapWhich", _claimedFrom.Profile.Name),
+                wrapText: true);
+
+            foreach (var controller in Model.Player.DeviceInfo.Controllers.ToList())
+            {
+                string name = DeviceIdentity.GetName(controller);
+                TrackController(View.AddButton(
+                    body: name,
+                    picked: () => SwapControllers(controller).Forget(),
+                    wrapIfLong: true), controller, name);
+            }
+
+            AddCancelRow();
+        }
+
+        private void TrackController(CardRow row, InputDevice controller, string text)
+        {
+            _controllerRows.Add((row, controller, text, false));
+        }
+
+        /// <summary>
+        /// Lights up the rows of controllers a button is held on, so that two of the same kind can be told apart.
+        /// </summary>
+        public void UpdatePressedControllers()
+        {
+            for (int i = 0; i < _controllerRows.Count; i++)
+            {
+                var (row, controller, text, lit) = _controllerRows[i];
+                bool pressed = DeviceIdentity.IsAnyButtonPressed(controller);
+                if (pressed == lit || row.Item == null)
+                {
+                    continue;
+                }
+
+                row.Item.SetBody(pressed ? $"<color=#2DD9FE>\u25ba {text} \u25c4</color>" : text);
+                _controllerRows[i] = (row, controller, text, pressed);
+            }
+        }
+
+        private static string GetHeldLabel(string deviceName, YargPlayer holder)
+        {
+            return Localize.KeyFormat("Menu.DifficultySelect.Band.HeldBy", deviceName, holder.Profile.Name);
+        }
+
+        private async UniTaskVoid ScanMicrophones()
+        {
+            if (_scanningMicrophones)
+            {
+                return;
+            }
+
+            _scanningMicrophones = true;
+            var found = await DeviceHandoff.ScanMicrophones();
+            _scanningMicrophones = false;
+
+            bool changed = found is not null && (_microphones is null ||
+                !_microphones.Select(m => m.Id).SequenceEqual(found.Select(m => m.Id)));
+            if (!changed)
+            {
+                return;
+            }
+
+            _microphones = found;
+            if (View != null && Model.Screen == CardScreen.Microphones)
+            {
+                Rebuild();
+            }
+        }
+
+        private async UniTaskVoid TakeController(InputDevice controller)
+        {
+            var previousHolder = PlayerContainer.GetControllerUser(controller);
+            await DeviceHandoff.TakeController(Model.Player, controller);
+            if (View != null)
+            {
+                _session.DeviceTaken(Model, previousHolder);
+            }
+        }
+
+        private void TakeMicrophone(InputDeviceInfo microphone)
+        {
+            var previousHolder = PlayerContainer.GetMicrophoneUser(microphone.Id);
+            if (DeviceHandoff.TakeMicrophone(Model.Player, microphone))
+            {
+                _session.DeviceTaken(Model, previousHolder);
+            }
+        }
+
+        private async UniTaskVoid SwapControllers(InputDevice mine)
+        {
+            var other = PlayerContainer.GetControllerUser(_claimedController);
+            if (other is null || other == Model.Player)
+            {
+                PopScreen();
+                return;
+            }
+
+            await DeviceHandoff.SwapControllers(Model.Player, mine, _claimedController);
+            if (View != null)
+            {
+                _session.DeviceTaken(Model, other);
+            }
+        }
+
+        private void AddCancelRow()
+        {
+            View.AddButton(
+                body: Localize.Key("Menu.Common.Cancel"),
+                picked: PopScreen,
+                style: CardRowStyle.Small);
         }
 
         private void AddDoneRow()

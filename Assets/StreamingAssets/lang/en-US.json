@@ -398,7 +398,13 @@
                 "MoveLeft": "Move Left",
                 "MoveRight": "Move Right",
                 "Part": "Part {0}",
-                "NobodyPlaying": "Everyone is sitting out"
+                "NobodyPlaying": "Everyone is sitting out",
+                "Controllers": "Controllers",
+                "Microphones": "Microphones",
+                "HeldBy": "{0} <i>(<color=#2DD9FE>{1}</color>)</i>",
+                "StealFrom": "Steal from {0}",
+                "SwapWith": "Swap with {0}",
+                "SwapWhich": "Which of yours goes to {0}?"
             }
         },
         "GameModes": {

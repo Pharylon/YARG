@@ -24,6 +24,10 @@ namespace YARG.Menu.Overshell
         EnginePreset,
         NoteTheme,
         HighwayPreset,
+        Controllers,
+        Microphones,
+        ClaimDevice,
+        SwapPick,
     }
 
     internal enum CardPhase

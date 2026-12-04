@@ -705,6 +705,11 @@ namespace YARG.Input
             return false;
         }
 
+        public bool HasGameplayBindingsForController(InputDevice controller, GameMode mode)
+        {
+            return GetBindingSetForController(controller, mode) is not null;
+        }
+
         private ReusableBindingSet GetBindingSetForController(InputDevice controller, bool menu)
         {
             return GetBindingSetForController(controller, menu ? GameMode.Menu : Profile.GameMode);

@@ -262,6 +262,49 @@ namespace YARG.Menu.Overshell
             FiltersMenu.ResetIntensityFiltersForProfile(profile);
         }
 
+        /// <summary>
+        /// After a player took a controller or microphone: their card goes back home, and theirs and the previous
+        /// holder's are worked out again for what they can now play.
+        /// </summary>
+        public void DeviceTaken(CardModel card, YargPlayer previousHolder)
+        {
+            if (!IsOpen)
+            {
+                return;
+            }
+
+            RefreshForDevices(card);
+            card.ReturnHome();
+            CardChanged?.Invoke(card);
+
+            var previousCard = previousHolder is null || previousHolder == card.Player ? null : FindCard(previousHolder);
+            if (previousCard != null && !previousCard.IsJoining)
+            {
+                RefreshForDevices(previousCard);
+                CardChanged?.Invoke(previousCard);
+            }
+
+            NotifyBandStatusChanged();
+        }
+
+        private void RefreshForDevices(CardModel card)
+        {
+            if (IsEverywhere || IsLocked(card))
+            {
+                return;
+            }
+
+            if (TryAutoSelectInstrument(card))
+            {
+                CollectOptions(card);
+                card.Reset(CardReadiness.Open, CardPhase.Playing);
+            }
+            else
+            {
+                card.Reset(CardReadiness.Open, CardPhase.PickingInstrument);
+            }
+        }
+
         public bool ToggleReady(CardModel card)
         {
             card.MissingDevice = card.IsReady ? MissingDevice.None : FindMissingDevice(card.Player);
