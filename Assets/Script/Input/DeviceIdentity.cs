@@ -1,4 +1,5 @@
-﻿using UnityEngine.InputSystem;
+﻿using System;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
 namespace YARG.Input
@@ -33,6 +34,37 @@ namespace YARG.Input
             }
 
             return count > 1 && index > 0 ? $"{name} (#{index})" : name;
+        }
+
+        /// <summary>
+        /// Whether the device is one of Minis' per-channel copies of a MIDI port ("... Channel 9"), made when a
+        /// note arrives on that channel, while the port's "(All Channels)" device, which gets the same notes, is
+        /// connected.
+        /// </summary>
+        public static bool IsMidiChannelCopy(InputDevice device)
+        {
+            var description = device.description;
+            if (description.interfaceName != "Minis" || string.IsNullOrEmpty(description.capabilities))
+            {
+                return false;
+            }
+
+            int index = description.product?.LastIndexOf(" Channel ", StringComparison.Ordinal) ?? -1;
+            if (index < 0)
+            {
+                return false;
+            }
+
+            string allChannels = description.product.Substring(0, index) + " (All Channels)";
+            foreach (var other in InputSystem.devices)
+            {
+                if (other.description.interfaceName == "Minis" && other.description.product == allChannels)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

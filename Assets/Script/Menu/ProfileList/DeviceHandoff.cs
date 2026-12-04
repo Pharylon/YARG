@@ -7,6 +7,7 @@ using YARG.Core;
 using YARG.Core.Audio;
 using YARG.Core.Logging;
 using YARG.Helpers;
+using YARG.Input;
 using YARG.Input.Bindings;
 using YARG.Menu.Filters;
 using YARG.Menu.Persistent;
@@ -20,7 +21,9 @@ namespace YARG.Menu.ProfileList
     /// </summary>
     public static class DeviceHandoff
     {
-        public static IEnumerable<InputDevice> Controllers => InputSystem.devices.Where(device => device.enabled);
+        // A MIDI channel's copy of a port is left out unless someone holds it
+        public static IEnumerable<InputDevice> Controllers => InputSystem.devices.Where(device => device.enabled &&
+            !(DeviceIdentity.IsMidiChannelCopy(device) && PlayerContainer.GetControllerUser(device) is null));
 
         /// <summary>
         /// Gives the player a controller. Only a player left with nothing that plays their game mode switches, to

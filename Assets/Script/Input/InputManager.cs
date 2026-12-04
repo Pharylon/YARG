@@ -312,7 +312,8 @@ namespace YARG.Input
                     }
                 }
 
-                if (controlChanged)
+                // A MIDI channel's copy of a port would join (or connect a profile) a second time for the same hit
+                if (controlChanged && !DeviceIdentity.IsMidiChannelCopy(device))
                 {
                     bool hasUnclaimedDeviceHandler = _unclaimedDeviceHandlers.Count > 0;
                     if (!hasUnclaimedDeviceHandler)
