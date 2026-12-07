@@ -616,17 +616,10 @@ namespace YARG.Menu.Overshell
                     continue;
                 }
 
-                var group = GetRingGroup(instrument);
-                int index = instruments.FindIndex(ring => GetRingGroup(ring) == group);
-                if (index < 0)
-                {
-                    instruments.Add(instrument);
-                }
-                else if (instrument == profile.CurrentInstrument)
-                {
-                    instruments[index] = instrument;
-                }
+                instruments.Add(instrument);
             }
+
+            SortInstrumentsByNativeFirst(instruments, profile.GameMode);
 
             bool showRings = _ringTemplate != null && instruments.Count > 0;
             float height = CardView.TWO_LINE_ROW_HEIGHT;
@@ -663,18 +656,6 @@ namespace YARG.Menu.Overshell
                 row.Item.GetComponent<DifficultyItemRings>()
                     .ShowInstrumentTiers(_ringTemplate, instruments, selected, _session.CurrentSong);
             }
-        }
-
-        private static Instrument GetRingGroup(Instrument instrument)
-        {
-            return instrument switch
-            {
-                Instrument.ProDrums or Instrument.FiveLaneDrums or Instrument.EliteDrums => Instrument.FourLaneDrums,
-                Instrument.Harmony or Instrument.PartyVocals                           => Instrument.Vocals,
-                Instrument.ProGuitar_22Fret                                            => Instrument.ProGuitar_17Fret,
-                Instrument.ProBass_22Fret                                              => Instrument.ProBass_17Fret,
-                _                                                                      => instrument,
-            };
         }
 
         private void BuildPosition()
@@ -743,7 +724,11 @@ namespace YARG.Menu.Overshell
             bool isFirstScreen = Model.IsAtHome;
             bool anyPlayable = false;
 
-            foreach (var instrument in _session.Instruments)
+            var instruments = new List<Instrument>(_session.Instruments);
+
+            SortInstrumentsByNativeFirst(instruments, profile.GameMode);
+
+            foreach (var instrument in instruments)
             {
                 if (!_session.CanPickInstrument(Model, instrument, out var mode))
                 {
@@ -780,6 +765,26 @@ namespace YARG.Menu.Overshell
             {
                 AddBandRows();
             }
+        }
+
+        private static void SortInstrumentsByNativeFirst(List<Instrument> instruments, GameMode currentMode)
+        {
+            // Sort the instruments so that native instruments come first, then non-native instruments.
+            // Keep the current ordering, but additionally move native instruments to the front of the list, so that 6-fret instruments are prioritized in 6-fret mode.
+            instruments.Sort((a, b) =>
+            {
+                if (a.ToNativeGameMode() == currentMode && b.ToNativeGameMode() != currentMode)
+                {
+                    return -1;
+                }
+
+                if (a.ToNativeGameMode() != currentMode && b.ToNativeGameMode() == currentMode)
+                {
+                    return 1;
+                }
+
+                return 0;
+            });
         }
 
         private void PickInstrument(Instrument instrument)
