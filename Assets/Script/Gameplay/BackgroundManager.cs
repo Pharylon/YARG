@@ -24,11 +24,11 @@ using YARG.Core.Logging;
 using YARG.Helpers;
 using YARG.Player;
 using YARG.Song;
+using UnityEngine.SceneManagement;
 using Random = UnityEngine.Random;
 
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
-using UnityEngine.SceneManagement;
 #endif
 
 namespace YARG.Gameplay
@@ -74,6 +74,10 @@ namespace YARG.Gameplay
 
         // Null until the venue's BundleBackgroundManager exists: custom instruments register their bundles with it
         private CustomInstrumentResolver _customInstrumentResolver;
+
+        private bool _charactersReady;
+
+        private bool IsGameplaySceneGone => this == null || !gameObject.scene.isLoaded;
 
 #if UNITY_EDITOR
         private          bool             _usingEditorVenue;
@@ -187,7 +191,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -202,7 +206,7 @@ namespace YARG.Gameplay
                 }
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -214,7 +218,7 @@ namespace YARG.Gameplay
                 return;
             }
 
-            if (this == null)
+            if (IsGameplaySceneGone)
             {
                 return;
             }
@@ -227,7 +231,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -237,7 +241,7 @@ namespace YARG.Gameplay
                     return;
                 }
 
-                if (this == null)
+                if (IsGameplaySceneGone)
                 {
                     return;
                 }
@@ -478,10 +482,10 @@ namespace YARG.Gameplay
                 handle = Addressables.LoadAssetAsync<GameObject>(key);
                 await handle.Task;
 
-                if (this == null || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
+                if (IsGameplaySceneGone || handle.Status != AsyncOperationStatus.Succeeded || handle.Result == null
                     || handle.Result.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Failed to load addressable venue {0}", key);
                     }
@@ -496,7 +500,7 @@ namespace YARG.Gameplay
             }
             catch (Exception ex)
             {
-                if (this != null)
+                if (!IsGameplaySceneGone)
                 {
                     YargLogger.LogWarning($"Failed to load addressable venue {key}: {ex.Message}");
                 }
@@ -515,7 +519,10 @@ namespace YARG.Gameplay
             _source = VenueSource.Addressable;
 
             await LoadCustomAudioAssetsAddressable(key);
-            await LoadYargroundPrefab(handle.Result, gender);
+            if (!await LoadYargroundPrefab(handle.Result, gender))
+            {
+                return false;
+            }
 
             GameManager.CrowdEventHandler?.Start();
             return true;
@@ -549,9 +556,9 @@ namespace YARG.Gameplay
                 var bg = (GameObject) await bundle.LoadAssetAsync<GameObject>(
                     BackgroundHelper.BACKGROUND_PREFAB_PATH.ToLowerInvariant());
 
-                if (this == null || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
+                if (IsGameplaySceneGone || bg == null || bg.GetComponent<BundleBackgroundManager>() == null)
                 {
-                    if (this != null)
+                    if (!IsGameplaySceneGone)
                     {
                         YargLogger.LogFormatWarning("Venue bundle {0} is missing its background prefab", bundle.name);
                     }
@@ -568,39 +575,47 @@ namespace YARG.Gameplay
                 await LoadCustomAudioAssets(bg, bundle);
 
                 var gender = GameManager.Song.VocalGender;
-                await LoadYargroundPrefab(bg, gender, manager =>
+                var loaded = await LoadYargroundPrefab(bg, gender, manager =>
                 {
                     bundleTransferred = true;
                     manager.Bundle = bundle;
                     manager.ShaderBundles.Add(shaderBundle);
                     manager.BundleSection = section;
                 });
+
+                if (loaded)
+                {
+                    return true;
+                }
             }
             catch (Exception ex)
             {
                 YargLogger.LogWarning($"Failed to load venue bundle: {ex.Message}");
+            }
 
-                // Once the prefab manager holds the bundles, unloading here would free assets it is still using
-                if (!bundleTransferred)
+            // Once the prefab manager holds the bundles, unloading here would free assets it is still using
+            if (!bundleTransferred)
+            {
+                if (shaderBundle != null)
                 {
-                    if (shaderBundle != null)
-                    {
-                        shaderBundle.Unload(true);
-                    }
-
-                    bundle.Unload(true);
-                    section?.Dispose();
+                    shaderBundle.Unload(true);
                 }
 
+                bundle.Unload(true);
+                section?.Dispose();
+            }
+
+            return false;
+        }
+
+        private async UniTask<bool> LoadYargroundPrefab(GameObject bg, VocalGender gender,
+            Action<BundleBackgroundManager> callback = null)
+        {
+            if (IsGameplaySceneGone)
+            {
                 return false;
             }
 
-            return true;
-        }
-
-        private async UniTask LoadYargroundPrefab(GameObject bg, VocalGender gender,
-            Action<BundleBackgroundManager> callback = null)
-        {
             ShowVenue();
 
             var renderers = bg.GetComponentsInChildren<Renderer>(true);
@@ -617,6 +632,7 @@ namespace YARG.Gameplay
             }
 
             var bgInstance = Instantiate(bg);
+            SceneManager.MoveGameObjectToScene(bgInstance, gameObject.scene);
             var bundleBackgroundManager = bgInstance.GetComponent<BundleBackgroundManager>();
 
             callback?.Invoke(bundleBackgroundManager);
@@ -643,6 +659,7 @@ namespace YARG.Gameplay
 
             var hint = GameManager.Song.VocalCharacterHint;
             var customSlots = await LoadCharacters(bgInstance, hint, gender);
+            _charactersReady = true;
 
             // Initialize CharacterManager, if it exists (must happen after every slot has been swapped)
             var characterManager = bgInstance.GetComponentInChildren<CharacterManager>();
@@ -650,6 +667,8 @@ namespace YARG.Gameplay
             {
                 characterManager.Initialize(customSlots);
             }
+
+            return true;
         }
 
         // Loads all audio assets from the given locations
@@ -770,7 +789,7 @@ namespace YARG.Gameplay
             var token = this.GetCancellationTokenOnDestroy();
             await UniTask
                 .WaitUntil(
-                    () => VenueCameraRenderer.IsRendered,
+                    () => VenueCameraRenderer.IsRendered && _charactersReady,
                     cancellationToken: token
                 )
                 .SuppressCancellationThrow();
@@ -1133,6 +1152,7 @@ namespace YARG.Gameplay
             }
 
             ReplaceReferences(venueRoot, existingSlot.gameObject, newCharacter.gameObject);
+            FixGuitarCloseupCameras(venueRoot, newCharacter);
             existingSlot.gameObject.SetActive(false);
             Destroy(existingSlot.gameObject);
 
@@ -1336,6 +1356,71 @@ namespace YARG.Gameplay
                         cinemachine.LookAt = newObject.transform;
                     }
                 }
+            }
+        }
+
+        private static void FixGuitarCloseupCameras(GameObject venueRoot, VenueCharacter newCharacter)
+        {
+            if (newCharacter.Type is not VenueCharacter.CharacterType.Guitar and not VenueCharacter.CharacterType.Bass)
+            {
+                return;
+            }
+            var cinemachines = venueRoot.GetComponentsInChildren<CinemachineVirtualCamera>(true);
+            var anchors = newCharacter.GetComponentInChildren<InstrumentAnchors>(true);
+            if (anchors is not GuitarInstrumentAnchors guitarAnchors)
+            {
+                return;
+            }
+
+            var targetName = newCharacter.Type == VenueCharacter.CharacterType.Guitar ? "Guitar Closeup" : "Bass Closeup";
+
+            foreach (var cinemachine in cinemachines)
+            {
+                if (cinemachine.gameObject.name != targetName)
+                {
+                    continue;
+                }
+
+                var follow = cinemachine.Follow;
+                if (follow == null || !follow.IsChildOf(newCharacter.transform))
+                {
+                    continue;
+                }
+
+                var composer = cinemachine.GetCinemachineComponent<CinemachineComposer>();
+                if (composer == null)
+                {
+                    continue;
+                }
+
+                var transposer = cinemachine.GetCinemachineComponent<CinemachineTransposer>();
+                if (transposer == null)
+                {
+                    continue;
+                }
+
+                var (lookAtTarget, followTarget) = guitarAnchors.GetCloseupCamTargets();
+
+                cinemachine.LookAt = lookAtTarget;
+                //composer.m_TrackedObjectOffset = new Vector3(0.2f, -0.05f, 0.05f);
+                composer.m_TrackedObjectOffset = Vector3.zero;
+
+                cinemachine.Follow = followTarget;
+                // transposer.m_FollowOffset = new Vector3(0.1f, 0.4f, zChange * 2.7f);
+                transposer.m_FollowOffset = Vector3.zero;
+
+                var parentConstraint = cinemachine.GetComponent<ParentConstraint>();
+                var parentTransform = guitarAnchors.gameObject.GetComponentInParent<Transform>();
+                if (parentConstraint != null && parentTransform != null)
+                {
+                    // What is this used for?
+                    parentConstraint.SetSource(0, new ConstraintSource
+                    {
+                        sourceTransform = parentTransform,
+                        weight = 1f
+                    });
+                }
+                return;
             }
         }
 
