@@ -77,6 +77,8 @@ namespace YARG.Input
         {
             InputSystem.pollingFrequency = SettingsManager.Settings.InputPollingFrequency.Value;
 
+            Devices.LinuxXplorerGuitar.Register();
+
             InputSystem.onEvent += OnEvent;
 
             InputSystem.onBeforeUpdate += OnBeforeUpdate;
