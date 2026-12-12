@@ -39,9 +39,9 @@ namespace YARG.Helpers
                 return info;
             }
 
-            if (aliasesToCanonicalPaths.TryGetValue(controlName, out var canonicalPath) &&
-                controlsByPath.TryGetValue(canonicalPath, out info)
-            )
+            var canonicalPath = ResolveAliases(controlName, controlsByPath, aliasesToCanonicalPaths);
+
+            if (controlsByPath.TryGetValue(canonicalPath, out info))
             {
                 return info;
             }
@@ -76,6 +76,9 @@ namespace YARG.Helpers
                         StringComparison.OrdinalIgnoreCase
                     )
                 );
+
+                // A saved binding can use a name that is now only an alias (e.g. "startButton" for "start")
+                control ??= InputControlPath.TryFindControl(device, $"*/{path}");
 
                 return control?.displayName ?? controlPath;
             }
@@ -290,6 +293,27 @@ namespace YARG.Helpers
             }
 
             return (controlsByPath, aliasesToCanonicalPaths);
+        }
+
+        // An alias can also name a parent control, e.g. "joystick/up" for the Riffmaster's "leftStick/up"
+        private static string ResolveAliases(string controlPath, Dictionary<string, ControlItemInfo> controlsByPath,
+            Dictionary<string, string> aliasesToCanonicalPaths)
+        {
+            string resolved = null;
+
+            foreach (var name in controlPath.Split('/'))
+            {
+                var path = resolved is null ? name : $"{resolved}/{name}";
+
+                if (!controlsByPath.ContainsKey(path) && aliasesToCanonicalPaths.TryGetValue(name, out var canonicalPath))
+                {
+                    path = canonicalPath;
+                }
+
+                resolved = path;
+            }
+
+            return resolved;
         }
 
         private static float? GetDefaultPressPoint(string sourceLayout, string controlPath, string controlLayout)
