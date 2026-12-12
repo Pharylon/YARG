@@ -59,22 +59,22 @@
       "url": "https://package.openupm.com"
     },
     "com.thenathannator.hidrogen": {
-      "version": "0.5.3",
+      "version": "https://github.com/TheNathannator/HIDrogen.git?path=/Packages/com.thenathannator.hidrogen#1151342d3912ff5e2337669454954d2e9549c7d0",
       "depth": 0,
-      "source": "registry",
+      "source": "git",
       "dependencies": {
         "com.unity.inputsystem": "1.4.4"
       },
-      "url": "https://package.openupm.com"
+      "hash": "1151342d3912ff5e2337669454954d2e9549c7d0"
     },
     "com.thenathannator.plasticband": {
-      "version": "0.10.0",
+      "version": "https://github.com/TheNathannator/PlasticBand-Unity.git?path=/Packages/com.thenathannator.plasticband#51c364142a2636c14589fc7c6a7510a723893a9c",
       "depth": 0,
-      "source": "registry",
+      "source": "git",
       "dependencies": {
         "com.unity.inputsystem": "1.4.4"
       },
-      "url": "https://package.openupm.com"
+      "hash": "51c364142a2636c14589fc7c6a7510a723893a9c"
     },
     "com.unity.2d.sprite": {
       "version": "1.0.0",
