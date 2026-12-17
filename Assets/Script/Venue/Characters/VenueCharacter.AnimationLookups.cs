@@ -289,6 +289,20 @@ namespace YARG.Venue.Characters
             return false;
         }
 
+        public bool TryGetAnimatorState(AnimationType type, out int stateHash, out int layer)
+        {
+            if (_animationEvents.TryGet(type, out List<AnimationEventInfo> infos))
+            {
+                stateHash = infos[0].Hash;
+                layer = infos[0].Layer;
+                return layer >= 0;
+            }
+
+            stateHash = 0;
+            layer = -1;
+            return false;
+        }
+
         private class AnimationEvents
         {
             private readonly Dictionary<AnimationStateType, List<AnimationEventInfo>>     _lookup       = new();

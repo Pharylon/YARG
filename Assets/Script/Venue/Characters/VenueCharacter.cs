@@ -382,6 +382,17 @@ namespace YARG.Venue.Characters
             GetIKTargets();
         }
 
+        public void InitializeDrumIK(IReadOnlyList<YARG.Core.Chart.AnimationEvent> drumEvents)
+        {
+            if (!_hasAdvancedAnimations || IKDriver != null)
+            {
+                return;
+            }
+
+            IKDriver = new DrumIKDriver(drumEvents);
+            IKDriver.Initialize(this, RigController, null);
+        }
+
         private void CheckAdvancedAnimations()
         {
             bool allFound = true;

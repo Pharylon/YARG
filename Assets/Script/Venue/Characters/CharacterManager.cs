@@ -232,6 +232,11 @@ namespace YARG.Venue.Characters
                 }
                 bool isCustom = customCharacterSlots != null && customCharacterSlots.Contains(character.Type);
                 character.Initialize(this, isCustom);
+                if (character.Type == CharacterType.Drums && _drumAnimationEvents != null)
+                {
+                    character.InitializeDrumIK(_drumAnimationEvents);
+                }
+
                 _characters.Add(character.Type, character);
             }
             InitializeLipsync();
