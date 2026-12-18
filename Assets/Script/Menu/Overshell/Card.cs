@@ -125,7 +125,6 @@ namespace YARG.Menu.Overshell
     internal sealed class Card
     {
         internal static readonly UnityEngine.Color WARNING_COLOR = new UnityEngine.Color32(0xFB, 0x44, 0x3F, 0xFF);
-        internal static readonly UnityEngine.Color WARNING_ON_HIGHLIGHT_COLOR = new UnityEngine.Color32(0xFF, 0xE1, 0x4D, 0xFF);
         internal static readonly UnityEngine.Color SITTING_OUT_COLOR = new UnityEngine.Color32(0xFF, 0x9F, 0x1A, 0xFF);
 
         private enum Stage
@@ -305,6 +304,9 @@ namespace YARG.Menu.Overshell
             {
                 case RowPickKind.Profile:
                     PickProfile(pick.Profile);
+                    break;
+                case RowPickKind.GuestProfile:
+                    PickGuestProfile();
                     break;
                 case RowPickKind.IgnoreDevice:
                     IgnoreDevice();
@@ -538,10 +540,21 @@ namespace YARG.Menu.Overshell
             {
                 Band.DropOut(this);
             }
+            else if (IsJoining)
+            {
+                Back();
+            }
             else
             {
                 Collapse();
             }
+        }
+
+        private void PickGuestProfile()
+        {
+            _pendingProfileTake = null;
+            Band.PickGuestProfile(this);
+            Publish(CardUpdate.NewScreenFromTop(selectRow: null));
         }
 
         private void PickProfile(YargProfile target)
