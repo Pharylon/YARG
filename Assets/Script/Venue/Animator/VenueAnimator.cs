@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using YARG.Core;
 using YARG.Core.Chart;
 using YARG.Gameplay;
 
@@ -212,13 +213,18 @@ namespace YARG.Venue
             "CrowdIntense"
         };
 
+        // Smaller steps back are only corrections of the song's time, and would dispatch a command twice
+        private const double SHORTEST_REWIND = 0.05;
+
         private VenueHashLibrary      _hashLib;
         private AnimatorCommandQueue  _queue;
+        private CymbalSwing           _cymbalSwing;
         private List<AnimatorCommand> _pendingBoolOffs;
         private List<IVenueChannel>   _channels;
 
         private List<TempoChange> _tempoList;
         private int               _tempoIndex;
+        private double            _latestVisualTime;
         private List<Animator>    _animators;
 
         // TODO: This should probably use the pattern BeatEventHandler uses
@@ -364,7 +370,11 @@ namespace YARG.Venue
                 _channels.Add(new DrumChannel(_drumAnimator, _hashLib, _leadingFramesDrums));
 
             if (_drumAnimEnable && _drumAnimAnimator)
+            {
                 _channels.Add(new DrumAnimChannel(_drumAnimAnimator, _hashLib, _leadingFramesDrumAnim));
+                _cymbalSwing = new CymbalSwing(_drumAnimAnimator,
+                    chart.GetDrumsTrack(Instrument.ProDrums).Animations.CharacterStates);
+            }
 
             if (_keysNotesEnable && _keysAnimator)
                 _channels.Add(new KeysChannel(_keysAnimator, _hashLib, _leadingFramesKeys));
@@ -404,6 +414,13 @@ namespace YARG.Venue
 
             double vt = GameManager.VisualTime;
 
+            if (vt < _latestVisualTime - SHORTEST_REWIND)
+            {
+                RewindTo(vt);
+            }
+
+            _latestVisualTime = Math.Max(_latestVisualTime, vt);
+
             // Update BPM Adjust for all animators
             while (_tempoIndex < _tempoList.Count && _tempoList[_tempoIndex].Time <= vt)
             {
@@ -433,6 +450,36 @@ namespace YARG.Venue
             {
                 channel.Update(vt);
             }
+        }
+
+        private void RewindTo(double visualTime)
+        {
+            _latestVisualTime = visualTime;
+            RewindTempoTo(visualTime);
+            _queue.RewindTo(visualTime);
+
+            foreach (var boolOff in _pendingBoolOffs)
+            {
+                boolOff.Target.SafeSetBool(boolOff.ParamHash, false);
+            }
+
+            _pendingBoolOffs.Clear();
+        }
+
+        private void RewindTempoTo(double visualTime)
+        {
+            while (_tempoIndex > 0 && _tempoList[_tempoIndex - 1].Time > visualTime)
+            {
+                _tempoIndex--;
+            }
+
+            // The next update has to apply the tempo that the song is back in
+            _tempoIndex = Math.Max(0, _tempoIndex - 1);
+        }
+
+        private void LateUpdate()
+        {
+            _cymbalSwing?.MoveCymbals(GameManager.VisualTime, Time.deltaTime);
         }
     }
 }
