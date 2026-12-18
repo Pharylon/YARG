@@ -36,6 +36,7 @@ namespace YARG.Venue.Characters.Rigging
         private RigBuilder _rigBuilder;
         private Rig        _instrumentMountRig;
         private Rig        _limbIKRig;
+        private Rig        _hipsOffsetRig;
 
         private readonly List<MountSpec> _mountSpecs = new();
 
@@ -206,6 +207,27 @@ namespace YARG.Venue.Characters.Rigging
             {
                 AttachSlotTargetsToParent(_rightLeg, targetParent);
             }
+        }
+
+        /// <summary>
+        /// Moves the hips away from where the animation puts them, and the whole body with them, before the limbs reach
+        /// for their targets. Call <see cref="BuildRig"/> afterward.
+        /// </summary>
+        public void OffsetHips(Vector3 worldOffset)
+        {
+            _hipsOffsetRig = CreateChildRig("HipsOffsetRig");
+
+            var hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            var constraint = _hipsOffsetRig.gameObject.AddComponent<MultiPositionConstraint>();
+            var data = constraint.data;
+            data.constrainedObject = hips;
+            // The hips are their own source, so that they keep the movement of the animation
+            data.sourceObjects = new WeightedTransformArray { new WeightedTransform(hips, 1f) };
+            data.offset = Quaternion.Inverse(hips.parent.rotation) * worldOffset;
+            data.constrainedXAxis = true;
+            data.constrainedYAxis = true;
+            data.constrainedZAxis = true;
+            constraint.data = data;
         }
 
         /// <summary>
@@ -492,7 +514,7 @@ namespace YARG.Venue.Characters.Rigging
         }
 
         /// <summary>
-        /// Populates <see cref="RigBuilder.layers"/> in order [InstrumentMountRig, LimbIKRig] and builds the PlayableGraph.
+        /// Populates <see cref="RigBuilder.layers"/> in order [HipsOffsetRig, InstrumentMountRig, LimbIKRig] and builds the PlayableGraph.
         /// Must be called AFTER <see cref="Animator.Rebind"/> because Rebind invalidates existing RigBuilder PlayableGraphs.
         /// </summary>
         public void BuildRig()
@@ -508,6 +530,11 @@ namespace YARG.Venue.Characters.Rigging
             layers.Clear();
 
             RealignMountedInstruments();
+
+            if (_hipsOffsetRig != null)
+            {
+                layers.Add(new RigLayer(_hipsOffsetRig, true));
+            }
 
             if (_mountSpecs.Count > 0 && _instrumentMountRig != null)
             {
