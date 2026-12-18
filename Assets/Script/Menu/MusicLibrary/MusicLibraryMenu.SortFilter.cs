@@ -170,7 +170,7 @@ namespace YARG.Menu.MusicLibrary
             _showAllSongs = !_showAllSongs;
             SetRecommendedSongs();
             UpdateSearch(true);
-            SetNavigationScheme(true);
+            SetNavigationScheme();
         }
 
         private void SetRecommendedSongs()
