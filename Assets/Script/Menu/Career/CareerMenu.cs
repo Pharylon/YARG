@@ -462,7 +462,7 @@ namespace YARG.Menu.Career
             }
 
             var names = fresh.Select(progress => TierName(progress.TierId)).ToList();
-            var tier = _career.Tiers.FirstOrDefault(t => t.Id == fresh.First().TierId);
+            var tiers = fresh.Select(progress => _career.Tiers.FirstOrDefault(t => t.Id == progress.TierId)).ToList();
 
             foreach (var progress in fresh)
             {
@@ -470,7 +470,7 @@ namespace YARG.Menu.Career
             }
 
             _map.Pulse(fresh.Select(progress => progress.TierIndex));
-            _ = HandleUnlockDisplay(names, tier);
+            _ = HandleUnlockDisplay(names, tiers);
         }
 
         private string TierName(Guid tierId)
@@ -479,18 +479,26 @@ namespace YARG.Menu.Career
             return tier?.Name ?? Localize.Key("Menu.Career.UnknownTier");
         }
 
-        private async UniTaskVoid HandleUnlockDisplay(List<string> names, CareerTier tier)
+        private async UniTaskVoid HandleUnlockDisplay(List<string> names, List<CareerTier> tiers)
+        {
+            foreach (var tier in tiers)
+            {
+                await ShowUnlockDisplay(names, tier);
+            }
+        }
+
+        private async UniTask ShowUnlockDisplay(List<string> names, CareerTier tier)
         {
             var folder = GetCareerContentFolder(_career);
-            var mediaFilename = tier.MediaFilename?.Name;
+            var mediaFilename = tier?.MediaFilename?.Name;
             var text = tier?.CustomUnlockText ?? Localize.KeyFormat("Menu.Career.UnlockMessage", Localize.List(names));
 
-            if (tier.CompletionBonus == CompletionBonusType.Image)
+            if (tier?.CompletionBonus == CompletionBonusType.Image)
             {
                 if (!string.IsNullOrEmpty(folder) && !string.IsNullOrEmpty(mediaFilename))
                 {
                     var path = Path.Combine(folder, mediaFilename);
-                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    if (File.Exists(path))
                     {
                         await DialogManager.Instance.ShowImageDialog(Localize.Key("Menu.Career.UnlockTitle"), text, path).WaitUntilClosed();
                         return;
@@ -498,7 +506,7 @@ namespace YARG.Menu.Career
                 }
             }
 
-            if (tier.CompletionBonus == CompletionBonusType.Video)
+            if (tier?.CompletionBonus == CompletionBonusType.Video)
             {
                 if (!string.IsNullOrEmpty(folder) && !string.IsNullOrEmpty(mediaFilename))
                 {
@@ -640,8 +648,6 @@ namespace YARG.Menu.Career
             }
 
             _videoStopped = new UniTaskCompletionSource<bool>();
-
-            _videoPlayer.loopPointReached += (VideoPlayer vp) => _videoStopped.TrySetResult(true);
 
             SetVideoNavigation();
 

@@ -27,7 +27,6 @@ namespace YARG.Menu.Overshell
     {
         private const float MODIFIER_LINE_HEIGHT = 34f;
         private static readonly Color IGNORE_COLOR = new Color32(0xFF, 0x8C, 0x1A, 0xFF);
-        private static readonly Color GUEST_COLOR = new Color32(0xFF, 0xC0, 0x2E, 0xFF);
         private const string INPUT_MODE_LABEL = "InputMode";
         private const string NOTE_SPEED_LABEL = "NoteSpeed";
         private const string HIGHWAY_LENGTH_LABEL = "HighwayLength";
@@ -200,9 +199,9 @@ namespace YARG.Menu.Overshell
                 rows.Add(ShownRow.Label(device.displayName));
             }
 
-            var choosable = _band.ChoosableProfiles(card);
+            var profiles = _game.Profiles;
             bool unassigned = _game.IsUnassignedProfile(card.Player.Profile);
-            var people = choosable
+            var people = profiles
                 .Where(profile => !profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in people)
@@ -210,7 +209,7 @@ namespace YARG.Menu.Overshell
                 AddProfileRow(card, rows, profile);
             }
 
-            int botCount = choosable.Count(profile => profile.IsBot);
+            int botCount = profiles.Count(profile => profile.IsBot);
             if (botCount > 0)
             {
                 string available = _game.Text("Menu.DifficultySelect.Band.BotsAvailable", new object[] { botCount });
@@ -224,7 +223,6 @@ namespace YARG.Menu.Overshell
 
             rows.Add(ShownRow.GuestProfile(
                 _game.Text("Menu.DifficultySelect.Band.GuestProfile"),
-                GUEST_COLOR,
                 isDefault: _game.IsGuestProfile(card.Player.Profile)));
 
             if (device != null)
@@ -257,7 +255,7 @@ namespace YARG.Menu.Overshell
 
         private void BuildBotPicker(Card card, List<ShownRow> rows)
         {
-            var bots = _band.ChoosableProfiles(card)
+            var bots = _game.Profiles
                 .Where(profile => profile.IsBot)
                 .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase);
             foreach (var profile in bots)
