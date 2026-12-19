@@ -210,6 +210,11 @@ namespace YARG.Venue.Characters
                 _chartEndTime = GameManager.LastNoteTime;
             }
 
+            SetStateEndTimes(_guitarMaps);
+            SetStateEndTimes(_bassMaps);
+            SetStateEndTimes(_drumMaps);
+            SetStateEndTimes(_vocalMaps);
+
             // Register self with GameManager
             GameManager.SetVenueCharacterManager(this);
         }
@@ -384,6 +389,8 @@ namespace YARG.Venue.Characters
                         ProcessDrums(character);
                         break;
                 }
+
+                character.UpdateStateTimeRemaining(GameManager.SongTime, GameManager.SongSpeed);
 
                 if (_lastKnownPausedState != GameManager.Paused && character is VRMCharacter)
                 {
@@ -880,6 +887,34 @@ namespace YARG.Venue.Characters
             return triggers;
         }
 
+        private void SetStateEndTimes(List<AnimationTrigger> triggers)
+        {
+            CharacterStateType? nextState = null;
+            var nextStateTime = _chartEndTime;
+            var stateEndTime = _chartEndTime;
+
+            for (int i = triggers.Count - 1; i >= 0; i--)
+            {
+                var trigger = triggers[i];
+                if (trigger.Type != TriggerType.AnimationState)
+                {
+                    continue;
+                }
+
+                // Charts can repeat a state, which does not end it
+                if (trigger.State != nextState)
+                {
+                    stateEndTime = nextStateTime;
+                }
+
+                trigger.StateEndTime = stateEndTime;
+                triggers[i] = trigger;
+
+                nextState = trigger.State;
+                nextStateTime = trigger.Time;
+            }
+        }
+
         public enum TriggerType
         {
             AnimationState,
@@ -894,6 +929,7 @@ namespace YARG.Venue.Characters
             public HandMapType HandMap;
             public StrumMapType StrumMap;
             public double Time;
+            public double StateEndTime;
 
             public AnimationTrigger(TriggerType type, CharacterStateType state, HandMapType handMap, StrumMapType strumMap, double time)
             {
@@ -902,6 +938,7 @@ namespace YARG.Venue.Characters
                 HandMap = handMap;
                 StrumMap = strumMap;
                 Time = time;
+                StateEndTime = time;
             }
         }
     }

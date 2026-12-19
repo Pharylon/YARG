@@ -169,6 +169,9 @@ namespace YARG.Venue.Characters
         private float _animationSpeed;
         private int   _speedAdjustmentHash;
         private int   _unclampedSpeedAdjustmentHash;
+        private int   _stateTimeRemainingHash;
+
+        private double _stateEndTime;
 
         private bool _isAnimating;
 
@@ -384,6 +387,7 @@ namespace YARG.Venue.Characters
 
             _speedAdjustmentHash = Animator.StringToHash("SpeedAdjustment");
             _unclampedSpeedAdjustmentHash = Animator.StringToHash("UnclampedSpeedAdjustment");
+            _stateTimeRemainingHash = Animator.StringToHash("StateTimeRemaining");
 
             if (_enableAnimationStates) {
                 _idleAnimationHash = Animator.StringToHash(_idleAnimationName);
@@ -495,6 +499,7 @@ namespace YARG.Venue.Characters
 
         public virtual void OnTimeReset()
         {
+            _stateEndTime = 0;
             CancelDelayedTrigger();
             IKDriver?.Reset();
         }
@@ -647,6 +652,7 @@ namespace YARG.Venue.Characters
             switch (animation.Type)
             {
                 case CharacterManager.TriggerType.AnimationState:
+                    _stateEndTime = animation.StateEndTime;
                     HandleCharacterState(animation.State);
                     break;
                 case CharacterManager.TriggerType.HandMap:
@@ -1059,6 +1065,13 @@ namespace YARG.Venue.Characters
         public void TriggerEnd()
         {
             SetTrigger(CharacterStateType.End);
+        }
+
+        public void UpdateStateTimeRemaining(double songTime, float songSpeed)
+        {
+            // Animations do not follow the song speed, so this is in real seconds
+            var secondsRemaining = (_stateEndTime - TimeToFirstHit - songTime) / songSpeed;
+            SetFloat(_stateTimeRemainingHash, (float) Math.Max(0, secondsRemaining));
         }
 
         public void UpdateTempo(double secondsPerBeat)
