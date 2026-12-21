@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Serialization;
 using YARG.Assets.Script.Helpers;
@@ -336,6 +337,12 @@ namespace YARG.Gameplay.Player
         where TEngine : BaseEngine
         where TNote : Note<TNote>
     {
+#if ENABLE_PROFILER
+        private static readonly ProfilerMarker _effectsMarker = new("YARG.Track.UpdateEffects");
+        private static readonly ProfilerMarker _spawnMarker = new("YARG.Track.SpawnEffect");
+        private static readonly ProfilerMarker _enableMarker = new("YARG.Track.EnableEffect");
+#endif
+
         public TEngine Engine { get; private set; }
 
         public override BaseEngine BaseEngine => Engine;
@@ -543,6 +550,13 @@ namespace YARG.Gameplay.Player
             TrackMaterial.Initialize(Player.HighwayPreset);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
+
+            // Exercise first-use setup before playback. Leave the queue and chart data
+            // untouched so the real spawn still evaluates the current star power state.
+            if (_upcomingEffects.TryPeek(out var first) && EffectPool.TakeWithoutEnabling() is TrackEffectElement element)
+            {
+                element.Prewarm(first);
+            }
 
             GameManager.EngineManager.OnPlayerFailed += OnPlayerFailed;
             GameManager.EngineManager.OnPlayerRevived += OnPlayerRevived;
@@ -899,8 +913,14 @@ namespace YARG.Gameplay.Player
 
         private void UpdateTrackEffects(double time)
         {
+#if ENABLE_PROFILER
+            using var effectsSample = _effectsMarker.Auto();
+#endif
             if (_upcomingEffects.TryPeek(out var nextEffect) && nextEffect.Time <= time + SpawnTimeOffset)
             {
+#if ENABLE_PROFILER
+                using var spawnSample = _spawnMarker.Auto();
+#endif
                 SpawnEffect(nextEffect, false);
             }
 
@@ -1058,6 +1078,9 @@ namespace YARG.Gameplay.Player
             }
 
             ((TrackEffectElement) poolable).EffectRef = nextEffect;
+#if ENABLE_PROFILER
+            using var enableSample = _enableMarker.Auto();
+#endif
             _currentEffects.Add((TrackEffectElement) poolable);
             poolable.EnableFromPool();
         }

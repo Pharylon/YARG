@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using PlasticBand.Haptics;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core.Audio;
@@ -19,6 +20,15 @@ namespace YARG.Gameplay.Player
 {
     public abstract class BasePlayer : GameplayBehaviour
     {
+#if ENABLE_PROFILER
+        internal ProfilerMarker UpdateMarker { get; private set; }
+        private static readonly ProfilerMarker _inputsMarker = new("YARG.Player.Inputs");
+        private static readonly ProfilerMarker _engineMarker = new("YARG.Player.Engine");
+        private static readonly ProfilerMarker _starPowerMarker = new("YARG.StarPower.Status");
+        private static readonly ProfilerMarker _reverbMarker = new("YARG.StarPower.SetReverb");
+        private static readonly ProfilerMarker _visualsMarker = new("YARG.Player.Visuals");
+#endif
+
         public int HighwayIndex { get; private set; }
 
         public YargPlayer Player { get; private set; }
@@ -164,6 +174,9 @@ namespace YARG.Gameplay.Player
                 return;
             }
 
+#if ENABLE_PROFILER
+            UpdateMarker = new ProfilerMarker($"YARG.Player.{index}.{player.Profile.CurrentInstrument}");
+#endif
             HighwayIndex = index;
             Player = player;
 
@@ -203,9 +216,15 @@ namespace YARG.Gameplay.Player
 
             if (!GameManager.Rewinding)
             {
+#if ENABLE_PROFILER
+                using var inputs = _inputsMarker.Auto();
+#endif
                 UpdateInputs(GameManager.InputTime);
             }
 
+#if ENABLE_PROFILER
+            using var visuals = _visualsMarker.Auto();
+#endif
             UpdateVisuals(GameManager.VisualTime);
         }
 
@@ -303,6 +322,9 @@ namespace YARG.Gameplay.Player
                 }
             }
 
+#if ENABLE_PROFILER
+            using var engine = _engineMarker.Auto();
+#endif
             BaseEngine.Update(time);
         }
 
@@ -441,6 +463,9 @@ namespace YARG.Gameplay.Player
 
         protected virtual void OnStarPowerStatus(bool active)
         {
+#if ENABLE_PROFILER
+            using var starPowerSample = _starPowerMarker.Auto();
+#endif
             var deploySample = SfxSample.StarPowerDeploy;
             if (SettingsManager.Settings.UseCrowdCheering.Value &&
                 !GlobalVariables.State.CrowdSfxVenueOverride)
@@ -454,6 +479,9 @@ namespace YARG.Gameplay.Player
                     ? deploySample
                     : SfxSample.StarPowerRelease);
 
+#if ENABLE_PROFILER
+                using var reverbSample = _reverbMarker.Auto();
+#endif
                 SetStarPowerFX(active);
             }
 
