@@ -621,13 +621,14 @@ namespace YARG.Gameplay
 
                 PrepareStarPowerReverb();
 
-                // All tracks started warming together. Return their effects to the
+                // All tracks started warming together. Return their effects and notes to the
                 // pools before practice mode can seek or playback can begin.
                 foreach (var player in _players)
                 {
                     if (player is TrackPlayer track)
                     {
                         await track.EffectWarmup;
+                        await track.NoteWarmup;
                     }
                 }
             }
