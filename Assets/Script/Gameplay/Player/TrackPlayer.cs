@@ -42,6 +42,7 @@ namespace YARG.Gameplay.Player
         public double SpawnTimeOffset => (ZeroFadePosition + _spawnAheadDelay + -STRIKE_LINE_POS) / NoteSpeed;
 
         protected TrackView TrackView { get; private set; }
+        internal UniTask EffectWarmup { get; private protected set; }
 
         private readonly HoldTracker _startHold = new(
             holdTime: START_HOLD_SECONDS,
@@ -555,7 +556,7 @@ namespace YARG.Gameplay.Player
             // untouched so the real spawn still evaluates the current star power state.
             if (_upcomingEffects.TryPeek(out var first) && EffectPool.TakeWithoutEnabling() is TrackEffectElement element)
             {
-                element.Prewarm(first);
+                EffectWarmup = element.PrewarmAsync(first);
             }
 
             GameManager.EngineManager.OnPlayerFailed += OnPlayerFailed;
