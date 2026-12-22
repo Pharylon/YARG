@@ -81,6 +81,7 @@ namespace YARG.Menu.Main
         private Limb _rightArm;
 
         private float _scale;
+        private float _hipJointAboveSeat;
         private float _seed;
 
         private Vector2 _look;
@@ -111,6 +112,11 @@ namespace YARG.Menu.Main
                 _singer.InitializeExpressions();
             }
 
+            if (!IsInTPose())
+            {
+                RestoreTPose();
+            }
+
             CaptureRestPose();
             CurlFingers();
 
@@ -122,6 +128,8 @@ namespace YARG.Menu.Main
 
             _lookTarget = _lounge.CameraMount.position;
             Pose(0f);
+            RestBodyOnSeat();
+            Pose(0f);
         }
 
         private void LateUpdate()
@@ -129,6 +137,37 @@ namespace YARG.Menu.Main
             Pose(Time.deltaTime);
             SingAlong();
             Blink();
+        }
+
+        // Some characters are saved in the middle of an animation
+        private bool IsInTPose()
+        {
+            const float MAX_DEGREES_OFF = 20f;
+
+            var shoulder = _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm).position;
+            var elbow = _animator.GetBoneTransform(HumanBodyBones.LeftLowerArm).position;
+            var wrist = _animator.GetBoneTransform(HumanBodyBones.LeftHand).position;
+            var left = -transform.right;
+            return Vector3.Angle(elbow - shoulder, left) < MAX_DEGREES_OFF &&
+                Vector3.Angle(wrist - elbow, left) < MAX_DEGREES_OFF;
+        }
+
+        private void RestoreTPose()
+        {
+            var tPoseRotations = new Dictionary<string, Quaternion>();
+            foreach (var skeletonBone in _animator.avatar.humanDescription.skeleton)
+            {
+                tPoseRotations[skeletonBone.name] = skeletonBone.rotation;
+            }
+
+            for (var humanBone = HumanBodyBones.Hips; humanBone < HumanBodyBones.LastBone; humanBone++)
+            {
+                var bone = _animator.GetBoneTransform(humanBone);
+                if (bone != null && tPoseRotations.TryGetValue(bone.name, out var rotation))
+                {
+                    bone.localRotation = rotation;
+                }
+            }
         }
 
         private void CaptureRestPose()
@@ -153,6 +192,7 @@ namespace YARG.Menu.Main
                 HumanBodyBones.RightHand, Vector3.back);
 
             _scale = _leftLeg.Upper.RestPosition.y / REFERENCE_HIP_HEIGHT;
+            _hipJointAboveSeat = HIP_JOINT_ABOVE_SEAT * _scale;
         }
 
         private Bone CaptureBone(HumanBodyBones humanBone)
@@ -223,6 +263,54 @@ namespace YARG.Menu.Main
             }
         }
 
+        // Bodies and trousers differ in thickness by more than a cushion gives
+        private void RestBodyOnSeat()
+        {
+            const float CUSHION_GIVES = 0.015f;
+
+            // Of the reference body's thickness, so that a tail or a long coat does not lift anyone off the seat
+            const float MIN_THICKNESS = 0.6f;
+            const float MAX_THICKNESS = 1.9f;
+
+            float hipHeight = (_leftLeg.Upper.Transform.position.y + _rightLeg.Upper.Transform.position.y) / 2f;
+            float thickness = hipHeight - FindUndersideHeight(hipHeight);
+            float referenceThickness = HIP_JOINT_ABOVE_SEAT * _scale;
+            _hipJointAboveSeat = Mathf.Clamp(thickness, referenceThickness * MIN_THICKNESS,
+                referenceThickness * MAX_THICKNESS) - CUSHION_GIVES;
+        }
+
+        private float FindUndersideHeight(float hipHeight)
+        {
+            // The part of the body that carries the weight, around the point between the hip joints
+            const float HALF_WIDTH = 0.14f;
+            const float BEHIND = 0.12f;
+            const float IN_FRONT = 0.10f;
+
+            var toSitter = Quaternion.Inverse(transform.rotation);
+            var hipCenter = (_leftLeg.Upper.Transform.position + _rightLeg.Upper.Transform.position) / 2f;
+            float lowest = hipHeight;
+
+            var bakedMesh = new Mesh();
+            var vertices = new List<Vector3>();
+            foreach (var skinnedMesh in GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                skinnedMesh.BakeMesh(bakedMesh, true);
+                bakedMesh.GetVertices(vertices);
+                var toWorld = skinnedMesh.transform.localToWorldMatrix;
+                foreach (var vertex in vertices)
+                {
+                    var offset = toSitter * (toWorld.MultiplyPoint3x4(vertex) - hipCenter) / _scale;
+                    if (Mathf.Abs(offset.x) < HALF_WIDTH && offset.z > -BEHIND && offset.z < IN_FRONT)
+                    {
+                        lowest = Mathf.Min(lowest, hipCenter.y + offset.y * _scale);
+                    }
+                }
+            }
+
+            Destroy(bakedMesh);
+            return lowest;
+        }
+
         private void Pose(float deltaTime)
         {
             UpdateGroove(deltaTime);
@@ -233,16 +321,18 @@ namespace YARG.Menu.Main
             var facing = Quaternion.Euler(0f, _seat.transform.eulerAngles.y, 0f);
             transform.rotation = facing;
 
+            float leftHandLift = _seat.HandTap * GetHandLift(_lounge.Song.LeftDrumHits, 1f, 0.5f);
+            float rightHandLift = _seat.HandTap * GetHandLift(_lounge.Song.RightDrumHits, 2f, 0f);
+
             var chestRotation = PoseTorso(facing, nod);
+            PoseShoulders(chestRotation, leftHandLift, rightHandLift);
             PoseHead(facing, chestRotation, nod);
 
             PoseLeg(_leftLeg, _seat.LeftFoot, facing, -1f, _seat.FootTap * GetTap(1f, 0f));
             PoseLeg(_rightLeg, _seat.RightFoot, facing, 1f, 0f);
 
-            PoseArm(_leftArm, _leftLeg, _seat.LeftHand, _seat.LeftHandRest, facing, -1f,
-                _seat.HandTap * GetHandLift(_lounge.Song.LeftDrumHits, 1f, 0.5f));
-            PoseArm(_rightArm, _rightLeg, _seat.RightHand, _seat.RightHandRest, facing, 1f,
-                _seat.HandTap * GetHandLift(_lounge.Song.RightDrumHits, 2f, 0f));
+            PoseArm(_leftArm, _leftLeg, _seat.LeftHand, _seat.LeftHandRest, facing, -1f, leftHandLift);
+            PoseArm(_rightArm, _rightLeg, _seat.RightHand, _seat.RightHandRest, facing, 1f, rightHandLift);
         }
 
         private float Wander(float speed, float offset)
@@ -391,7 +481,7 @@ namespace YARG.Menu.Main
 
             float breath = Mathf.Sin((Time.time * BREATHS_PER_SECOND + _seed) * 2f * Mathf.PI) * BREATH_DEGREES;
 
-            _hips.Transform.position = _seat.transform.position + Vector3.up * (HIP_JOINT_ABOVE_SEAT * _scale) +
+            _hips.Transform.position = _seat.transform.position + Vector3.up * _hipJointAboveSeat +
                 facing * (_hips.RestPosition - HipCenter()).WithX(0f);
 
             var pelvis = Quaternion.Euler(-_seat.Recline, 0f, Wander(0.05f, 1f) * 0.6f);
@@ -400,7 +490,7 @@ namespace YARG.Menu.Main
             var turn = Quaternion.Euler(
                 _seat.Slouch - breath + nod * NOD_IN_CHEST_DEGREES,
                 _seat.ChestTurn + Wander(0.07f, 2f) * SWAY_DEGREES,
-                Wander(0.09f, 3f) * SWAY_DEGREES);
+                Wander(0.09f, 3f) * SWAY_DEGREES - _seat.Lean);
 
             var chest = pelvis;
             for (int i = 0; i < _spineJoints.Length; i++)
@@ -409,9 +499,17 @@ namespace YARG.Menu.Main
                 SetRotation(_spineJoints[i], facing * chest);
             }
 
-            SetRotation(_leftShoulder, facing * chest);
-            SetRotation(_rightShoulder, facing * chest);
             return facing * chest;
+        }
+
+        private void PoseShoulders(Quaternion chestRotation, float leftHandLift, float rightHandLift)
+        {
+            const float DEGREES_PER_METRE_OF_LIFT = 90f;
+
+            SetRotation(_leftShoulder,
+                chestRotation * Quaternion.Euler(0f, 0f, -leftHandLift * DEGREES_PER_METRE_OF_LIFT));
+            SetRotation(_rightShoulder,
+                chestRotation * Quaternion.Euler(0f, 0f, rightHandLift * DEGREES_PER_METRE_OF_LIFT));
         }
 
         private Vector3 HipCenter()
@@ -422,9 +520,10 @@ namespace YARG.Menu.Main
         private void PoseHead(Quaternion facing, Quaternion chestRotation, float nod)
         {
             const float TILT_DEGREES = 4f;
+            const float SHARE_OF_LEAN = 0.5f;
 
             var head = facing * Quaternion.Euler(_look.y + Wander(0.13f, 4f) * 2f + (nod - 0.4f * _nodStrength) * _seat.Nod,
-                _look.x + Wander(0.11f, 5f) * 3f, Wander(0.08f, 6f) * TILT_DEGREES);
+                _look.x + Wander(0.11f, 5f) * 3f, Wander(0.08f, 6f) * TILT_DEGREES - _seat.Lean * SHARE_OF_LEAN);
 
             SetRotation(_neck, Quaternion.Slerp(chestRotation, head, 0.45f));
             SetRotation(_head, head);

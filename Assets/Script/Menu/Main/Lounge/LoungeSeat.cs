@@ -23,6 +23,8 @@ namespace YARG.Menu.Main
         public float Slouch = 12f;
         [Tooltip("Degrees the chest turns relative to the pelvis. Positive is to the sitter's right.")]
         public float ChestTurn;
+        [Tooltip("Degrees the spine leans sideways. Positive is to the sitter's right.")]
+        public float Lean;
         [Tooltip("How far the knees fall outwards.")]
         public float KneeSpread = 0.2f;
 
