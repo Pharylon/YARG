@@ -24,6 +24,7 @@ namespace YARG.Menu.Main
         // Measured on that body, in metres
         private const float HIP_JOINT_ABOVE_SEAT = 0.10f;
         private const float THIGH_RADIUS         = 0.085f;
+        private const float HEEL_TO_BALL         = 0.13f;
         private const float WRIST_TO_PALM        = 0.07f;
         private const float WRIST_ABOVE_PALM     = 0.035f;
 
@@ -77,11 +78,14 @@ namespace YARG.Menu.Main
         private Bone _rightShoulder;
         private Limb _leftLeg;
         private Limb _rightLeg;
+        private Bone _leftToes;
+        private Bone _rightToes;
         private Limb _leftArm;
         private Limb _rightArm;
 
         private float _scale;
         private float _hipJointAboveSeat;
+        private float _recline;
         private float _seed;
 
         private Vector2 _look;
@@ -128,8 +132,7 @@ namespace YARG.Menu.Main
 
             _lookTarget = _lounge.CameraMount.position;
             Pose(0f);
-            RestBodyOnSeat();
-            Pose(0f);
+            FitSeatToBody();
         }
 
         private void LateUpdate()
@@ -186,6 +189,8 @@ namespace YARG.Menu.Main
                 Vector3.forward);
             _rightLeg = CaptureLimb(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg,
                 HumanBodyBones.RightFoot, Vector3.forward);
+            _leftToes = CaptureBone(HumanBodyBones.LeftToes);
+            _rightToes = CaptureBone(HumanBodyBones.RightToes);
             _leftArm = CaptureLimb(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
                 Vector3.back);
             _rightArm = CaptureLimb(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm,
@@ -193,6 +198,7 @@ namespace YARG.Menu.Main
 
             _scale = _leftLeg.Upper.RestPosition.y / REFERENCE_HIP_HEIGHT;
             _hipJointAboveSeat = HIP_JOINT_ABOVE_SEAT * _scale;
+            _recline = _seat.Recline;
         }
 
         private Bone CaptureBone(HumanBodyBones humanBone)
@@ -263,35 +269,30 @@ namespace YARG.Menu.Main
             }
         }
 
-        // Bodies and trousers differ in thickness by more than a cushion gives
-        private void RestBodyOnSeat()
+        // Bodies and clothes differ in thickness by more than a cushion gives
+        private void FitSeatToBody()
         {
-            const float CUSHION_GIVES = 0.015f;
+            // Leaning back moves the contact point a little, so once is not enough
+            const int PASSES = 2;
 
-            // Of the reference body's thickness, so that a tail or a long coat does not lift anyone off the seat
-            const float MIN_THICKNESS = 0.6f;
-            const float MAX_THICKNESS = 1.9f;
+            for (int i = 0; i < PASSES; i++)
+            {
+                var bodySurface = GetBodySurface();
+                RestOnSeat(bodySurface);
+                if (_seat.Backrest != null)
+                {
+                    LeanOnBackrest(bodySurface);
+                }
 
-            float hipHeight = (_leftLeg.Upper.Transform.position.y + _rightLeg.Upper.Transform.position.y) / 2f;
-            float thickness = hipHeight - FindUndersideHeight(hipHeight);
-            float referenceThickness = HIP_JOINT_ABOVE_SEAT * _scale;
-            _hipJointAboveSeat = Mathf.Clamp(thickness, referenceThickness * MIN_THICKNESS,
-                referenceThickness * MAX_THICKNESS) - CUSHION_GIVES;
+                Pose(0f);
+            }
         }
 
-        private float FindUndersideHeight(float hipHeight)
+        private List<Vector3> GetBodySurface()
         {
-            // The part of the body that carries the weight, around the point between the hip joints
-            const float HALF_WIDTH = 0.14f;
-            const float BEHIND = 0.12f;
-            const float IN_FRONT = 0.10f;
-
-            var toSitter = Quaternion.Inverse(transform.rotation);
-            var hipCenter = (_leftLeg.Upper.Transform.position + _rightLeg.Upper.Transform.position) / 2f;
-            float lowest = hipHeight;
-
-            var bakedMesh = new Mesh();
+            var surface = new List<Vector3>();
             var vertices = new List<Vector3>();
+            var bakedMesh = new Mesh();
             foreach (var skinnedMesh in GetComponentsInChildren<SkinnedMeshRenderer>())
             {
                 skinnedMesh.BakeMesh(bakedMesh, true);
@@ -299,16 +300,74 @@ namespace YARG.Menu.Main
                 var toWorld = skinnedMesh.transform.localToWorldMatrix;
                 foreach (var vertex in vertices)
                 {
-                    var offset = toSitter * (toWorld.MultiplyPoint3x4(vertex) - hipCenter) / _scale;
-                    if (Mathf.Abs(offset.x) < HALF_WIDTH && offset.z > -BEHIND && offset.z < IN_FRONT)
-                    {
-                        lowest = Mathf.Min(lowest, hipCenter.y + offset.y * _scale);
-                    }
+                    surface.Add(toWorld.MultiplyPoint3x4(vertex));
                 }
             }
 
             Destroy(bakedMesh);
-            return lowest;
+            return surface;
+        }
+
+        private void RestOnSeat(List<Vector3> bodySurface)
+        {
+            const float CUSHION_GIVES = 0.015f;
+
+            // The part of the body that carries the weight, around the point between the hip joints
+            const float HALF_WIDTH = 0.14f;
+            const float BEHIND = 0.12f;
+            const float IN_FRONT = 0.10f;
+
+            // Of the reference body's thickness, so that a tail or a long coat does not lift anyone off the seat
+            const float MIN_THICKNESS = 0.6f;
+            const float MAX_THICKNESS = 1.9f;
+
+            var toSitter = Quaternion.Inverse(transform.rotation);
+            var hipCenter = (_leftLeg.Upper.Transform.position + _rightLeg.Upper.Transform.position) / 2f;
+            float thickness = 0f;
+            foreach (var point in bodySurface)
+            {
+                var offset = toSitter * (point - hipCenter);
+                if (Mathf.Abs(offset.x) < HALF_WIDTH * _scale && offset.z > -BEHIND * _scale &&
+                    offset.z < IN_FRONT * _scale)
+                {
+                    thickness = Mathf.Max(thickness, -offset.y);
+                }
+            }
+
+            float referenceThickness = HIP_JOINT_ABOVE_SEAT * _scale;
+            _hipJointAboveSeat = Mathf.Clamp(thickness, referenceThickness * MIN_THICKNESS,
+                referenceThickness * MAX_THICKNESS) - CUSHION_GIVES;
+        }
+
+        private void LeanOnBackrest(List<Vector3> bodySurface)
+        {
+            const float CUSHION_GIVES = 0.02f;
+            const float HALF_WIDTH = 0.10f;
+            const float MAX_ADJUSTMENT = 18f;
+
+            var toSitter = Quaternion.Inverse(transform.rotation);
+            var hips = _hips.Transform.position;
+            var neck = toSitter * ((_neck.Exists ? _neck : _head).Transform.position - hips);
+            float gap = float.MaxValue;
+            float contactHeight = neck.y;
+            foreach (var point in bodySurface)
+            {
+                var offset = toSitter * (point - hips);
+                if (Mathf.Abs(offset.x - neck.x) > HALF_WIDTH * _scale || offset.y < neck.y / 2f || offset.y > neck.y)
+                {
+                    continue;
+                }
+
+                float distance = Vector3.Dot(point - _seat.Backrest.position, _seat.Backrest.forward);
+                if (distance < gap)
+                {
+                    gap = distance;
+                    contactHeight = offset.y;
+                }
+            }
+
+            float recline = _recline + Mathf.Atan2(gap + CUSHION_GIVES, contactHeight) * Mathf.Rad2Deg;
+            _recline = Mathf.Clamp(recline, _seat.Recline - MAX_ADJUSTMENT, _seat.Recline + MAX_ADJUSTMENT);
         }
 
         private void Pose(float deltaTime)
@@ -328,8 +387,8 @@ namespace YARG.Menu.Main
             PoseShoulders(chestRotation, leftHandLift, rightHandLift);
             PoseHead(facing, chestRotation, nod);
 
-            PoseLeg(_leftLeg, _seat.LeftFoot, facing, -1f, _seat.FootTap * GetTap(1f, 0f));
-            PoseLeg(_rightLeg, _seat.RightFoot, facing, 1f, 0f);
+            PoseLeg(_leftLeg, _leftToes, _seat.LeftFoot, facing, -1f, _seat.FootTap * GetTap(1f, 0f));
+            PoseLeg(_rightLeg, _rightToes, _seat.RightFoot, facing, 1f, 0f);
 
             PoseArm(_leftArm, _leftLeg, _seat.LeftHand, _seat.LeftHandRest, facing, -1f, leftHandLift);
             PoseArm(_rightArm, _rightLeg, _seat.RightHand, _seat.RightHandRest, facing, 1f, rightHandLift);
@@ -484,7 +543,7 @@ namespace YARG.Menu.Main
             _hips.Transform.position = _seat.transform.position + Vector3.up * _hipJointAboveSeat +
                 facing * (_hips.RestPosition - HipCenter()).WithX(0f);
 
-            var pelvis = Quaternion.Euler(-_seat.Recline, 0f, Wander(0.05f, 1f) * 0.6f);
+            var pelvis = Quaternion.Euler(-_recline, 0f, Wander(0.05f, 1f) * 0.6f);
             SetRotation(_hips, facing * pelvis);
 
             var turn = Quaternion.Euler(
@@ -529,15 +588,21 @@ namespace YARG.Menu.Main
             SetRotation(_head, head);
         }
 
-        private void PoseLeg(Limb leg, Transform anchor, Quaternion facing, float side, float toeLift)
+        private void PoseLeg(Limb leg, Bone toes, Transform anchor, Quaternion facing, float side, float heelLift)
         {
-            var footRotation = anchor.rotation * Quaternion.Euler(-toeLift, 0f, 0f);
-            var ankle = anchor.position + footRotation * Vector3.up * leg.End.RestPosition.y;
+            // The heel lifts around the ball of the foot, which stays where it is
+            var ball = toes.Exists
+                ? new Vector3(0f, toes.RestPosition.y, toes.RestPosition.z - leg.End.RestPosition.z)
+                : Vector3.forward * (HEEL_TO_BALL * _scale);
+            var footRotation = anchor.rotation * Quaternion.Euler(heelLift, 0f, 0f);
+            var ankle = anchor.position + anchor.rotation * ball +
+                footRotation * (Vector3.up * leg.End.RestPosition.y - ball);
             ankle = PullIntoReach(leg.Upper.Transform.position, ankle, leg.Reach);
 
             var pole = facing * new Vector3(side * _seat.KneeSpread, 1f, 0.35f);
             Bend(leg, ankle, pole);
             SetRotation(leg.End, footRotation);
+            SetRotation(toes, anchor.rotation);
         }
 
         // Short legs bring the foot closer along the floor instead of lifting it

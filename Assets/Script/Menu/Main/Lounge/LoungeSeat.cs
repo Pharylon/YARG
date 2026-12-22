@@ -17,7 +17,7 @@ namespace YARG.Menu.Main
 
         public VenueCharacter.CharacterType Type;
 
-        [Tooltip("Degrees the pelvis leans back.")]
+        [Tooltip("Degrees the pelvis leans back. With a backrest, adjusted until the sitter's shoulders touch it.")]
         public float Recline = 15f;
         [Tooltip("Degrees the spine curls forward again between the pelvis and the neck.")]
         public float Slouch = 12f;
@@ -27,6 +27,9 @@ namespace YARG.Menu.Main
         public float Lean;
         [Tooltip("How far the knees fall outwards.")]
         public float KneeSpread = 0.2f;
+
+        [Tooltip("A point on the surface behind the sitter, facing them. None when there is nothing to lean on.")]
+        public Transform Backrest;
 
         [Header("Anchors: heel on the floor, toes forward")]
         public Transform LeftFoot;
@@ -41,7 +44,7 @@ namespace YARG.Menu.Main
         [Header("Behaviour")]
         [Tooltip("Metres the hands lift when they tap along with the song. Zero keeps them still.")]
         public float HandTap;
-        [Tooltip("Degrees the left toes lift when they tap along with the song.")]
+        [Tooltip("Degrees the left heel lifts off the ball of the foot when it taps along with the song.")]
         public float FootTap;
         [Tooltip("Degrees of the head's nod on the beat. Zero never nods.")]
         public float Nod = 9f;
