@@ -51,11 +51,21 @@ namespace YARG.Menu.Main
                 NavigationScheme.Entry.NavigateDown,
                 new NavigationScheme.Entry(MenuAction.Select, "Menu.Main.GoToCurrentlyPlaying", CurrentlyPlaying)
             }, true));
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(true);
+            }
         }
 
         private void OnDisable()
         {
             Navigator.Instance?.PopScheme();
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(false);
+            }
         }
 
         public void CurrentlyPlaying()

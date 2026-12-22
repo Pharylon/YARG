@@ -17,6 +17,20 @@ namespace YARG.Menu.Persistent
         private static SongEntry _nowPlaying = null;
         public static SongEntry NowPlaying => _nowPlaying;
 
+        /// <summary>
+        /// Seconds into the song that is playing, or null while nothing is.
+        /// </summary>
+        public double? PlaybackTime
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _mixer is { IsPaused: false } ? _mixer.GetPosition() : null;
+                }
+            }
+        }
+
         private object _lock = new();
         private StemMixer _mixer = null;
 
