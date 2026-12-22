@@ -51,6 +51,7 @@ namespace YARG.Menu.Overshell
     internal enum CardClassification
     {
         Ready,
+        StandingBy,
         SittingOut,
         LockedSittingOut,
         Stuck,
@@ -118,11 +119,16 @@ namespace YARG.Menu.Overshell
             Seats,
         }
 
-        private enum PreviousProfileKind
+        private readonly struct CardController
         {
-            Saved,
-            Guest,
-            Unassigned,
+            public readonly InputDevice Connected;
+            public readonly InputDevice LastUsed;
+
+            public CardController(InputDevice connected, InputDevice lastUsed)
+            {
+                Connected = connected;
+                LastUsed = lastUsed;
+            }
         }
 
         private StripMode _state = StripMode.Closed;
@@ -151,7 +157,8 @@ namespace YARG.Menu.Overshell
         public bool IsHidden => _state == StripMode.MenuStripHidden;
         public bool IsShowingCards => _state is StripMode.Song or StripMode.MenuStrip;
         public bool IsSongStarting => _state == StripMode.SongStarting;
-        public bool IsFull => Game.Players.Count >= MAX_PLAYERS;
+        public bool IsFull => Game.Players.Count +
+            Seating.CardsInSeatOrder.Count(card => card.IsJoining) >= MAX_PLAYERS;
         public bool CanClickCards => !IsSongStarting && !IsHidden && !Game.DialogShowing;
         public bool CanAcceptJoins => CanClickCards && !IsFull;
 
@@ -164,6 +171,15 @@ namespace YARG.Menu.Overshell
                 bool everyCardDecided = classifications.All(status => status != CardClassification.Undecided);
                 bool anyCardReady = classifications.Contains(CardClassification.Ready);
                 return cards.Count > 0 && everyCardDecided && anyCardReady;
+            }
+        }
+
+        public bool CanStartAll
+        {
+            get
+            {
+                var playingCards = Seating.CardsInSeatOrder.Where(card => !IsSittingOut(card)).ToList();
+                return playingCards.Count > 0 && playingCards.All(CanPlayNow);
             }
         }
 
@@ -342,6 +358,11 @@ namespace YARG.Menu.Overshell
 
         public bool JoinDevice(InputDevice device)
         {
+            if (IsFull)
+            {
+                return false;
+            }
+
             var player = Game.CreatePlaceholderPlayer(NextPlaceholderName());
             if (player == null)
             {
@@ -434,6 +455,7 @@ namespace YARG.Menu.Overshell
                 return false;
             }
 
+            UnreadyBlockedVocalists(changed: card);
             PublishCardsChanged();
             return true;
         }
@@ -698,9 +720,20 @@ namespace YARG.Menu.Overshell
                 return SittingOutKind(card);
             }
 
-            bool isReadyAndUnblocked = card.Screen == ScreenId.Main && card.IsReady && !BlockerFor(card).HasValue;
-            return isReadyAndUnblocked ? CardClassification.Ready : CardClassification.Undecided;
+            if (!CanPlayNow(card))
+            {
+                return CardClassification.Undecided;
+            }
+
+            if (card.IsReady)
+            {
+                return CardClassification.Ready;
+            }
+
+            return card.Player.Profile.IsBot ? CardClassification.StandingBy : CardClassification.Undecided;
         }
+
+        private bool CanPlayNow(Card card) => card.Screen == ScreenId.Main && !BlockerFor(card).HasValue;
 
         public bool IsSittingOut(Card card)
         {
@@ -711,7 +744,7 @@ namespace YARG.Menu.Overshell
             }
 
             bool instrumentScreenHasNothingPlayable =
-                card.Screen == ScreenId.Instrument && !Rules.HasPlayableInstrument(card);
+                card.Screen == ScreenId.Instrument && !Rules.HasPickableInstrument(card);
             if (instrumentScreenHasNothingPlayable)
             {
                 return true;
@@ -822,7 +855,6 @@ namespace YARG.Menu.Overshell
                 Initialize(card);
                 return;
             }
-
             card.Player.Profile.RestoreSavedModifiers();
             CollectOptionsAndPlay(card);
             UnreadyBlockedVocalists(changed: card);
@@ -970,72 +1002,40 @@ namespace YARG.Menu.Overshell
 
         private void SwapToFreeProfile(Card card, YargProfile profile)
         {
-            var liveDevice = LiveDevice(card);
-            var joinDevice = liveDevice ?? card.JoinDevice;
+            var controller = ControllerOf(card);
             ReleasePlayer(card);
-            AttachProfile(
-                card: card,
-                profile: profile,
-                previousKind: PreviousProfileKind.Saved,
-                liveDevice: liveDevice,
-                joinDevice: joinDevice);
+            AttachSavedProfile(card, profile, controller);
         }
 
         private Card StealProfile(Card picker, Card holder, YargProfile target)
         {
-            var pickerPreviousProfile = picker.Player.Profile;
-            var pickerPreviousKind = PreviousKindOf(pickerPreviousProfile);
-            var pickerLiveDevice = LiveDevice(picker);
-            var pickerJoinDevice = pickerLiveDevice ?? picker.JoinDevice;
-            var holderLiveDevice = LiveDevice(holder);
-            var holderJoinDevice = holderLiveDevice ?? holder.JoinDevice;
+            string placeholderName = picker.Player.Profile.Name;
+            var pickerController = ControllerOf(picker);
+            var holderController = ControllerOf(holder);
             bool holderStaysSeated = !holder.Player.Profile.IsBot && !holder.Player.IsReplay;
 
             ReleasePlayer(holder);
             ReleasePlayer(picker);
-            AttachProfile(
-                card: picker,
-                profile: target,
-                previousKind: PreviousProfileKind.Saved,
-                liveDevice: pickerLiveDevice,
-                joinDevice: pickerJoinDevice);
+            if (holderStaysSeated)
+            {
+                AttachPlayer(holder, Game.CreatePlaceholderPlayer(placeholderName), holderController);
+            }
+
+            AttachSavedProfile(picker, target, pickerController);
             if (!holderStaysSeated)
             {
                 RemoveCard(holder);
                 return null;
             }
 
-            AttachProfile(
-                card: holder,
-                profile: pickerPreviousProfile,
-                previousKind: pickerPreviousKind,
-                liveDevice: holderLiveDevice,
-                joinDevice: holderJoinDevice);
             return holder;
         }
 
         private void SwapToGuestProfile(Card card)
         {
-            var liveDevice = LiveDevice(card);
-            var joinDevice = liveDevice ?? card.JoinDevice;
+            var controller = ControllerOf(card);
             ReleasePlayer(card);
-            AttachPlayer(
-                card: card,
-                player: Game.CreateGuestPlayer(NextGuestName(excluding: card)),
-                liveDevice: liveDevice,
-                joinDevice: joinDevice);
-        }
-
-        private PreviousProfileKind PreviousKindOf(YargProfile profile)
-        {
-            if (Game.IsGuestProfile(profile))
-            {
-                return PreviousProfileKind.Guest;
-            }
-
-            return Game.IsUnassignedProfile(profile)
-                ? PreviousProfileKind.Unassigned
-                : PreviousProfileKind.Saved;
+            AttachPlayer(card, Game.CreateGuestPlayer(NextGuestName(excluding: card)), controller);
         }
 
         private string NextGuestName(Card excluding = null) => NextFreeName(GUEST_PROFILE_NAME, excluding);
@@ -1065,43 +1065,23 @@ namespace YARG.Menu.Overshell
         private static string NameFor(string baseName, int number) =>
             number == 1 ? baseName : $"{baseName} {number}";
 
-        private void AttachProfile(Card card, YargProfile profile, PreviousProfileKind previousKind,
-            InputDevice liveDevice, InputDevice joinDevice)
+        private void AttachSavedProfile(Card card, YargProfile profile, CardController controller)
         {
-            YargPlayer player;
-            switch (previousKind)
-            {
-                case PreviousProfileKind.Guest:
-                    player = Game.CreateGuestPlayer(profile.Name);
-                    break;
-                case PreviousProfileKind.Unassigned:
-                    player = Game.CreatePlaceholderPlayer(profile.Name);
-                    break;
-                default:
-                    player = Game.CreatePlayer(profile, resolveDevices: liveDevice == null);
-                    break;
-            }
-            if (player == null)
-            {
-                return;
-            }
-
-            AttachPlayer(
-                card: card,
-                player: player,
-                liveDevice: liveDevice,
-                joinDevice: joinDevice);
+            bool needsSavedControllers = controller.Connected == null;
+            var player = Game.CreatePlayer(profile, resolveDevices: needsSavedControllers);
+            AttachPlayer(card, player, controller);
         }
 
-        private void AttachPlayer(Card card, YargPlayer player, InputDevice liveDevice, InputDevice joinDevice)
+        private void AttachPlayer(Card card, YargPlayer player, CardController controller)
         {
-            Game.AttachJoinDevice(player, liveDevice);
-            if (liveDevice == null && joinDevice != null)
+            Game.AttachJoinDevice(player, controller.Connected);
+            bool isUnplugged = controller.Connected == null && controller.LastUsed != null;
+            if (isUnplugged)
             {
-                player.DeviceInfo.RememberDropped(joinDevice);
+                player.DeviceInfo.RememberDropped(controller.LastUsed);
             }
 
-            card.AttachToProfile(player, joinDevice);
+            card.AttachToProfile(player, controller.LastUsed);
         }
 
         private void ReleasePlayer(Card card)
@@ -1110,7 +1090,13 @@ namespace YARG.Menu.Overshell
             Game.DisposePlayer(card.Player);
         }
 
-        private static InputDevice LiveDevice(Card card)
+        private static CardController ControllerOf(Card card)
+        {
+            var connected = ConnectedControllerOf(card);
+            return new CardController(connected, lastUsed: connected ?? card.JoinDevice);
+        }
+
+        private static InputDevice ConnectedControllerOf(Card card)
         {
             var controllers = card.Player.DeviceInfo.Controllers;
             var joinedBy = card.JoinDevice;
@@ -1177,7 +1163,7 @@ namespace YARG.Menu.Overshell
             return null;
         }
 
-        private void UnreadyBlockedVocalistsIfSongMode(Card changed)
+        internal void UnreadyBlockedVocalistsIfSongMode(Card changed)
         {
             if (!IsEverywhere)
             {

@@ -41,6 +41,10 @@ namespace YARG.Tests.EditMode
         private static object AddCard(object band, object player, object joinDevice = null) =>
             Call(band, "AddPlayerCard", player, joinDevice);
 
+        private static object AddHuman(object band) => AddCard(band, NewPlayer(new YargProfile()));
+
+        private static object AddBot(object band) => AddCard(band, NewPlayer(new YargProfile { IsBot = true }));
+
         private static object SongChoiceNone() =>
             SongChoiceType.GetField("NONE", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
                 .GetValue(null);
@@ -316,6 +320,61 @@ namespace YARG.Tests.EditMode
         }
 
         [Test]
+        public void BotsAloneWaitForReadyAll()
+        {
+            var band = NewEverywhereBand();
+            AddBot(band);
+
+            Assert.That(Get(band, "CanStart"), Is.False);
+            Assert.That(Get(band, "CanStartAll"), Is.True);
+        }
+
+        [Test]
+        public void SongStartsOnceHumanIsReadyWithoutReadyingBot()
+        {
+            var band = NewEverywhereBand();
+            AddBot(band);
+            var human = AddHuman(band);
+
+            Assert.That(Get(band, "CanStart"), Is.False);
+
+            Call(human, "TryToggleReady", true);
+
+            Assert.That(Get(band, "CanStart"), Is.True);
+        }
+
+        [Test]
+        public void ReadyAllDoesNotWaitForUnreadyHuman()
+        {
+            var band = NewEverywhereBand();
+            AddBot(band);
+            AddHuman(band);
+
+            Assert.That(Get(band, "CanStartAll"), Is.True);
+        }
+
+        [Test]
+        public void ReadyAllIsUnavailableWhenEveryoneSitsOut()
+        {
+            var band = NewEverywhereBand();
+            var human = AddHuman(band);
+            StartCard(human, "Locked");
+
+            Assert.That(Call(band, "IsSittingOut", human), Is.True);
+            Assert.That(Get(band, "CanStartAll"), Is.False);
+        }
+
+        [Test]
+        public void ReadyAllIsUnavailableWhileCardIsInSettings()
+        {
+            var band = NewEverywhereBand();
+            var bot = AddBot(band);
+            Call(bot, "ShowScreen", ParseEnum(ScreenIdType, "Settings"), null);
+
+            Assert.That(Get(band, "CanStartAll"), Is.False);
+        }
+
+        [Test]
         public void SittingOutCardSitsOutButNotLockedKeepsConfirm()
         {
             var band = NewEverywhereBand();
@@ -418,6 +477,40 @@ namespace YARG.Tests.EditMode
 
             Assert.That(Call(SeatingOf(band), "CanMove", cards[3], 1), Is.False);
             Assert.That(Call(SeatingOf(band), "Move", cards[3], 1), Is.False);
+        }
+
+        [Test]
+        public void JoiningPlayersControllerIsTakenUntilUnplugged()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            var containerType = Production("YARG.Player.PlayerContainer");
+            var inputSystemType = Production("UnityEngine.InputSystem.InputSystem");
+            object InContainer(string method, object argument) =>
+                containerType.GetMethod(method, flags).Invoke(null, new[] { argument });
+
+            var controller = inputSystemType
+                .GetMethod("AddDevice", new[] { typeof(string), typeof(string), typeof(string) })
+                .Invoke(null, new object[] { "Gamepad", "JoiningTestPad", null });
+            var player = InContainer("CreatePlaceholderPlayer", new YargProfile());
+            try
+            {
+                var deviceInfo = Get(player, "DeviceInfo");
+                Call(deviceInfo, "AddSessionController", controller);
+                Assert.That(InContainer("IsControllerTaken", controller), Is.True);
+                Assert.That(InContainer("GetControllerUser", controller), Is.SameAs(player));
+
+                InContainer("OnDeviceRemoved", controller);
+                Assert.That(InContainer("IsControllerTaken", controller), Is.False);
+
+                InContainer("OnDeviceAdded", controller);
+                Assert.That(InContainer("GetControllerUser", controller), Is.SameAs(player));
+            }
+            finally
+            {
+                InContainer("UntrackPlaceholderPlayer", player);
+                Call(player, "Dispose");
+                inputSystemType.GetMethod("RemoveDevice", flags).Invoke(null, new[] { controller });
+            }
         }
 
         // The game's scripts are in the predefined assembly, which a test assembly cannot reference

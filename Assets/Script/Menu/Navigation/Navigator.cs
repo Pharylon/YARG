@@ -30,6 +30,8 @@ namespace YARG.Menu.Navigation
         /// </summary>
         public readonly bool IsRepeat;
 
+        public bool IsFromRestrictedPlayer => Player != null && !Player.Profile.CanControlMenus;
+
         public NavigationContext(MenuAction action, YargPlayer player, bool repeat = false)
         {
             Action = action;
@@ -194,14 +196,15 @@ namespace YARG.Menu.Navigation
                 return;
             }
 
-            foreach (var hold in _holdInputs)
+            for (int i = 0; i < _holdInputs.Count; i++)
             {
-                hold.Tracker.Tick();
+                _holdInputs[i].Tracker.Tick();
             }
 
             var time = Time.realtimeSinceStartupAsDouble;
-            foreach (var repeat in _repeatInputs)
+            for (int i = 0; i < _repeatInputs.Count; i++)
             {
+                var repeat = _repeatInputs[i];
                 if (time >= repeat.NextRepeatTime)
                 {
                     repeat.NextRepeatTime = time + INPUT_REPEAT_TIME;
@@ -405,24 +408,29 @@ namespace YARG.Menu.Navigation
         }
 
         /// <summary>
-        /// True when the context's player has menu control turned off and the current menu doesn't accept them.
-        /// Only applies in the menu scene, so restricted players can still pause and resume gameplay.
+        /// True when the context's player has menu control turned off and the current menu doesn't accept this action
+        /// from them. During a song this only applies while a menu is open, so restricted players can still play and
+        /// pause.
         /// </summary>
         private bool IsBlockedFromMenus(NavigationContext ctx)
         {
-            var player = ctx.Player;
-            if (player == null || player.Profile.CanControlMenus)
+            if (!ctx.IsFromRestrictedPlayer)
             {
                 return false;
             }
 
-            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            bool isMenuOpen = _schemeStack.Count > 0;
+            if (isMenuOpen && _schemeStack.Peek().AcceptsRestrictedPlayers(ctx.Action))
             {
                 return false;
             }
 
-            bool schemeAcceptsRestrictedPlayers = _schemeStack.Count > 0 && _schemeStack.Peek().AllowsRestrictedPlayers;
-            return !schemeAcceptsRestrictedPlayers;
+            return GlobalVariables.Instance.CurrentScene switch
+            {
+                SceneIndex.Menu or SceneIndex.Score => true,
+                SceneIndex.Gameplay                 => isMenuOpen,
+                _                                   => false,
+            };
         }
 
         private void InvokeNavigationEvent(NavigationContext ctx)

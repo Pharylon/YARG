@@ -373,7 +373,11 @@ namespace YARG.Menu.Overshell
         public void StepBorderColor(Guid profileId, int direction) =>
             ProfileBorderColors.StepChoice(profileId, direction);
 
-        public void IgnoreDevice(InputDevice device) => IgnoredDevices.Ignore(device);
+        public void IgnoreDevice(InputDevice device)
+        {
+            IgnoredDevices.Ignore(device);
+            PlayerContainer.GetControllerUser(device)?.DeviceInfo?.RemoveController(device);
+        }
 
         public YargPlayer CreatePlayer(YargProfile profile, bool resolveDevices) =>
             SuppressOwnPlayerChanges(() =>
@@ -392,7 +396,7 @@ namespace YARG.Menu.Overshell
 
         public void AttachJoinDevice(YargPlayer player, InputDevice device)
         {
-            if (device == null || PlayerContainer.IsControllerTaken(device))
+            if (device == null || IsIgnored(device) || PlayerContainer.IsControllerTaken(device))
             {
                 return;
             }
@@ -417,7 +421,7 @@ namespace YARG.Menu.Overshell
             bool disposed = SuppressOwnPlayerChanges(() => PlayerContainer.DisposePlayer(player));
             if (!disposed)
             {
-                PlayerContainer.UntrackUnassignedProfile(player.Profile);
+                PlayerContainer.UntrackPlaceholderPlayer(player);
                 player.Dispose();
             }
         }

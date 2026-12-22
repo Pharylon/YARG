@@ -530,15 +530,19 @@ namespace YARG.Menu.ScoreScreen
                     ScrollScoresHorizontal(ScrollDirection.Right, context.IsRepeat);
                 });
 
-            _scrollUpEntry = new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, _verticalScrollRate);
-                });
+            _scrollUpEntry = new NavigationScheme.Entry(
+                MenuAction.Up,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, _verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
-            _scrollDownEntry = new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Scroll", context =>
-                {
-                    ScrollScoreCard(context.Player, -1 * _verticalScrollRate);
-                });
+            _scrollDownEntry = new NavigationScheme.Entry(
+                MenuAction.Down,
+                "Menu.Common.Scroll",
+                context => ScrollScoreCard(context.Player, -_verticalScrollRate),
+                allowsRestrictedPlayers: true
+            );
 
             UpdateNavigationScheme();
         }
@@ -602,7 +606,12 @@ namespace YARG.Menu.ScoreScreen
         private void UpdateShowAdvancedButton()
         {
             var key = _showAdvancedStats ? "Menu.ScoreScreen.HideAdvanced" : "Menu.ScoreScreen.ShowAdvanced";
-            _showAdvancedButtonEntry = new NavigationScheme.Entry(MenuAction.Orange, key, ToggleAdvancedStats);
+            _showAdvancedButtonEntry = new NavigationScheme.Entry(
+                MenuAction.Orange,
+                key,
+                ToggleAdvancedStats,
+                allowsRestrictedPlayers: true
+            );
         }
 
         private void ToggleOffsetToJson()
