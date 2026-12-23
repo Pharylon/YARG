@@ -11,6 +11,7 @@ using YARG.Core.Game;
 using YARG.Core.Engine.Vocals;
 using YARG.Helpers.Extensions;
 using YARG.Assets.Script.Helpers;
+using YARG.Input;
 using YARG.Localization;
 using YARG.Menu.DifficultySelect;
 using YARG.Menu.ProfileList;
@@ -121,13 +122,7 @@ namespace YARG.Menu.Overshell
             {
                 ScreenId.ProfilePicker => ShownHeader.Titled(_game.Text("Menu.DifficultySelect.Band.ChooseProfile")),
                 ScreenId.BotPicker => ShownHeader.Titled(_game.Text("Menu.ProfileList.Bots")),
-                _ => ShownHeader.ForPlayer(
-                    profile: card.Player.Profile,
-                    isReady: card.IsReady,
-                    isSatOut: card.IsSatOut,
-                    satOutHeading: _game.Text(
-                        key: "Menu.DifficultySelect.Band.SittingOutHeader",
-                        args: new object[] { card.Player.Profile.Name })),
+                _ => ShownHeader.ForPlayer(card.Player.Profile, isReady: card.IsReady),
             };
         }
 
@@ -196,7 +191,7 @@ namespace YARG.Menu.Overshell
             var device = card.JoinDevice;
             if (device != null)
             {
-                rows.Add(ShownRow.Label(device.displayName));
+                rows.Add(ShownRow.Label(DeviceIdentity.GetName(device)));
             }
 
             var profiles = _game.Profiles;
@@ -321,16 +316,12 @@ namespace YARG.Menu.Overshell
         private void AddSongRows(Card card, List<ShownRow> rows, ReadyBlocker? blocker)
         {
             var profile = card.Player.Profile;
-            bool blockerBelongsOnTopLabel =
-                blocker.HasValue && blocker.Value.Place == ReadyBlockerPlace.TopLabel;
-            if (blockerBelongsOnTopLabel)
-            {
-                rows.Add(ShownRow.Label(body: blocker.Value.Text, bodyColor: Card.WARNING_COLOR, wrapIfLong: true));
-            }
-
             if (blocker.HasValue)
             {
-                rows.Add(ShownRow.SitOutButton(_game.Text("Menu.DifficultySelect.Band.SitOut")));
+                bool showsReasonHere = blocker.Value.Place == ReadyBlockerPlace.SittingOutRow;
+                rows.Add(ShownRow.SittingOut(
+                    body: _game.Text("Menu.DifficultySelect.Band.SittingOutButton"),
+                    reason: showsReasonHere ? blocker.Value.Text : null));
             }
             else
             {

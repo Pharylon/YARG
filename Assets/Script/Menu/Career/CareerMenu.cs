@@ -77,6 +77,22 @@ namespace YARG.Menu.Career
 
         private UniTaskCompletionSource<bool> _videoStopped;
 
+        protected override void Awake()
+        {
+            base.Awake();
+
+            PlayerContainer.PlayerAdded += OnPlayersChanged;
+            PlayerContainer.PlayerRemoved += OnPlayersChanged;
+        }
+
+        private void OnDestroy()
+        {
+            PlayerContainer.PlayerAdded -= OnPlayersChanged;
+            PlayerContainer.PlayerRemoved -= OnPlayersChanged;
+
+            _previewPlayer.Dispose();
+            StemSettings.ApplySettings = true;
+        }
 
         protected override void OnEnable()
         {
@@ -94,23 +110,20 @@ namespace YARG.Menu.Career
                 {
                     Initialize(_sessionCareer, LoadProgress(_sessionCareer));
                 }
-
-                SelectedIndex = _lastSelectedIndex;
-
-                return;
             }
-
-            if (_progressDirty)
+            else
             {
-                _progressDirty = false;
+                ReloadStaleProgress();
 
-                // A song was started from this list, so whatever it produced is now in the database.
-                ApplyProgress(LoadProgress(_career));
-                RequestViewListUpdate();
-                CheckUnlocks();
+                bool backgroundLoadWasInterrupted = _backgroundCts is null && _loadedBackground == null;
+                if (backgroundLoadWasInterrupted)
+                {
+                    StartBackgroundLoad(_career);
+                }
             }
 
             SelectedIndex = _lastSelectedIndex;
+            CheckUnlocks();
         }
 
         protected override void OnDisable()
@@ -125,12 +138,6 @@ namespace YARG.Menu.Career
             _backgroundCts?.Cancel();
             _backgroundCts?.Dispose();
             _backgroundCts = null;
-        }
-
-        private void OnDestroy()
-        {
-            _previewPlayer.Dispose();
-            StemSettings.ApplySettings = true;
         }
 
         protected override void OnSelectedIndexChanged()
@@ -364,7 +371,6 @@ namespace YARG.Menu.Career
 
             RequestViewListUpdate();
             StartBackgroundLoad(career);
-            CheckUnlocks();
         }
 
         public static CareerEvaluation LoadProgress(CareerPreset career)
@@ -411,6 +417,28 @@ namespace YARG.Menu.Career
         {
             _lastSelectedIndex = SelectedIndex;
             _progressDirty = true;
+        }
+
+        private void OnPlayersChanged(YargPlayer player)
+        {
+            _progressDirty = true;
+
+            if (isActiveAndEnabled)
+            {
+                ReloadStaleProgress();
+            }
+        }
+
+        private void ReloadStaleProgress()
+        {
+            if (_career is null || !_progressDirty)
+            {
+                return;
+            }
+
+            _progressDirty = false;
+            ApplyProgress(LoadProgress(_career));
+            RequestViewListUpdate();
         }
 
         private void ResetCareer()
@@ -461,7 +489,6 @@ namespace YARG.Menu.Career
                 return;
             }
 
-            var names = fresh.Select(progress => TierName(progress.TierId)).ToList();
             var tiers = fresh.Select(progress => _career.Tiers.FirstOrDefault(t => t.Id == progress.TierId)).ToList();
 
             foreach (var progress in fresh)
@@ -470,28 +497,33 @@ namespace YARG.Menu.Career
             }
 
             _map.Pulse(fresh.Select(progress => progress.TierIndex));
-            _ = HandleUnlockDisplay(names, tiers);
+            _ = HandleUnlockDisplay(tiers);
         }
 
-        private string TierName(Guid tierId)
+        private static string GetUnlockText(CareerTier tier)
         {
-            var tier = _career.Tiers.FirstOrDefault(t => t.Id == tierId);
-            return tier?.Name ?? Localize.Key("Menu.Career.UnknownTier");
+            if (!string.IsNullOrWhiteSpace(tier?.CustomUnlockText))
+            {
+                return tier.CustomUnlockText;
+            }
+
+            var tierName = tier?.Name ?? Localize.Key("Menu.Career.UnknownTier");
+            return Localize.KeyFormat("Menu.Career.UnlockMessage", tierName);
         }
 
-        private async UniTaskVoid HandleUnlockDisplay(List<string> names, List<CareerTier> tiers)
+        private async UniTaskVoid HandleUnlockDisplay(List<CareerTier> tiers)
         {
             foreach (var tier in tiers)
             {
-                await ShowUnlockDisplay(names, tier);
+                await ShowUnlockDisplay(tier);
             }
         }
 
-        private async UniTask ShowUnlockDisplay(List<string> names, CareerTier tier)
+        private async UniTask ShowUnlockDisplay(CareerTier tier)
         {
             var folder = GetCareerContentFolder(_career);
             var mediaFilename = tier?.MediaFilename?.Name;
-            var text = tier?.CustomUnlockText ?? Localize.KeyFormat("Menu.Career.UnlockMessage", Localize.List(names));
+            var text = GetUnlockText(tier);
 
             if (tier?.CompletionBonus == CompletionBonusType.Image)
             {
@@ -631,6 +663,7 @@ namespace YARG.Menu.Career
             if (_videoPlayer == null)
             {
                 _videoPlayer = gameObject.AddComponent<VideoPlayer>();
+                _videoPlayer.playOnAwake = false;
                 _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
                 _videoPlayer.targetTexture = _videoTexture.texture as RenderTexture;
                 _videoPlayer.audioOutputMode = VideoAudioOutputMode.APIOnly;

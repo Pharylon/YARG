@@ -601,7 +601,7 @@ namespace YARG.Menu.MusicLibrary
             };
 
             // Disable shortcuts if there are less than 2 sort headers in the viewlist
-            HasSortHeaders = _sortedSongs is not null && _sortedSongs.Length > 1;
+            HasSortHeaders = viewList.Count > 0 && _sortedSongs is not null && _sortedSongs.Length > 1;
 
             return viewList;
         }
@@ -1022,6 +1022,7 @@ namespace YARG.Menu.MusicLibrary
 
         public void Refresh(bool refreshNavigationScheme = true)
         {
+            FiltersMenu.RefreshActiveFilterPredicate();
             SetRecommendedSongs();
             _searchField.Reset();
             UpdateSearch(true);
@@ -1112,6 +1113,27 @@ namespace YARG.Menu.MusicLibrary
             {
                 _needsNavigationSchemeRefresh = false;
                 SetNavigationScheme();
+            }
+
+            if (_needsReload && !IsNavigationSchemeBlocked() && !IsFiltersMenuOpen())
+            {
+                RefreshForChangedPlayers();
+            }
+        }
+
+        private void RefreshForChangedPlayers()
+        {
+            _needsReload = false;
+            _lastScoreContext = ScoreContext.Capture();
+            _reloadState = MusicLibraryReloadState.None;
+
+            if (MenuState == MenuState.Library)
+            {
+                RefreshAndReselect(refreshNavigationScheme: false);
+            }
+            else
+            {
+                RefreshViewsObjects();
             }
         }
 
@@ -1678,9 +1700,6 @@ namespace YARG.Menu.MusicLibrary
             try
             {
                 await SongContainer.RunRefresh(false, context);
-                // Some filters cache SongEntry instances. A scan rebuilds those instances, so
-                // recreate the predicate before applying it to the refreshed song container.
-                FiltersMenu.RefreshActiveFilterPredicate();
                 RefreshAndReselect();
             }
             finally
