@@ -2882,6 +2882,10 @@
                 "Name": "Show Active Bots",
                 "Description": "Show the number of active bot profiles on the Status Bar (if any)."
             },
+            "ShowBuildName": {
+                "Name": "Show Build Name",
+                "Description": "Show the game's version and build type on the Status Bar."
+            },
             "DMXUniverseChannel": {
                 "Name": "DMX Broadcast Universe",
                 "Description": "This is the universe that YARG will send the sACN packet to. Default is \"1\". Maximum is \"65535\"."

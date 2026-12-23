@@ -371,6 +371,7 @@ namespace YARG.Settings
             public ToggleSetting MemoryStats { get; } = new(false, MemoryStatsCallback);
             public ToggleSetting ShowActivePlayers { get; } = new(false, ShowActivePlayersCallback);
             public ToggleSetting ShowActiveBots { get; } = new(false, ShowActiveBotsCallback);
+            public ToggleSetting ShowBuildName { get; } = new(true, ShowBuildNameCallback);
 
             public ToggleSetting ReduceNoteSpeedByDifficulty { get; } = new(true);
 
@@ -1090,6 +1091,11 @@ namespace YARG.Settings
             private static void ShowActiveBotsCallback(bool value)
             {
                 StatsManager.Instance?.SetShowing(StatsManager.Stat.ActiveBots, value);
+            }
+
+            private static void ShowBuildNameCallback(bool value)
+            {
+                StatsManager.Instance?.SetShowing(StatsManager.Stat.BuildName, value);
             }
 
             private static void ShowRecommendedSongsCallback(bool value)

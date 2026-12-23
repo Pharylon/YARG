@@ -23,7 +23,8 @@ namespace YARG.Menu.Persistent
             Time,
             Battery,
             ActivePlayers,
-            ActiveBots
+            ActiveBots,
+            BuildName
         }
 
         [SerializeField]
@@ -83,6 +84,10 @@ namespace YARG.Menu.Persistent
 
         [Space]
         [SerializeField]
+        private GameObject _buildName;
+
+        [Space]
+        [SerializeField]
         private float _updateRate;
 
         private float _screenRefreshRate;
@@ -107,6 +112,7 @@ namespace YARG.Menu.Persistent
                 Stat.Battery        => _battery,
                 Stat.ActivePlayers  => _activePlayerList.gameObject,
                 Stat.ActiveBots     => _activeBots,
+                Stat.BuildName      => _buildName,
                 _                   => throw new Exception("Unreachable.")
             };
         }

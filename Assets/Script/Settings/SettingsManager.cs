@@ -53,6 +53,10 @@ namespace YARG.Settings
                 nameof(Settings.FpsStats),
                 nameof(Settings.ShowActivePlayers),
                 nameof(Settings.ShowActiveBots),
+#if UNITY_EDITOR || YARG_DEV_BUILD || YARG_TEST_BUILD || YARG_NIGHTLY_BUILD
+                // Stable builds never show their name
+                nameof(Settings.ShowBuildName),
+#endif
 
                 new HeaderMetadata("Other"),
                 nameof(Settings.ShowCursorTimer),
