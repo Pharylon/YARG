@@ -527,6 +527,7 @@ namespace YARG.Gameplay.Player
             transform.localPosition = Vector3.zero;
             // Clone only the visual subtree; the profile still owns one player and HUD.
             var originalRoot = _hittingParticleGroup.transform.parent;
+            GameManager.VocalTrack.KeepUncompressed(originalRoot);
             for (int mic = 0; mic < _micCount; mic++)
             {
                 var root = mic == 0 ? originalRoot : Instantiate(originalRoot, transform);

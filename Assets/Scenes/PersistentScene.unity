@@ -5099,6 +5099,7 @@ MonoBehaviour:
   _activePlayerList: {fileID: 1402236146}
   _activeBots: {fileID: 1051339763}
   _activeBotsText: {fileID: 1230024248}
+  _buildName: {fileID: 531716086}
   _updateRate: 1
 --- !u!114 &1931647623
 MonoBehaviour:

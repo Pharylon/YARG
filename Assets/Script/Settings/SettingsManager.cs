@@ -53,6 +53,10 @@ namespace YARG.Settings
                 nameof(Settings.FpsStats),
                 nameof(Settings.ShowActivePlayers),
                 nameof(Settings.ShowActiveBots),
+#if UNITY_EDITOR || YARG_DEV_BUILD || YARG_TEST_BUILD || YARG_NIGHTLY_BUILD
+                // Stable builds never show their name
+                nameof(Settings.ShowBuildName),
+#endif
 
                 new HeaderMetadata("Other"),
                 nameof(Settings.ShowCursorTimer),
@@ -174,6 +178,8 @@ namespace YARG.Settings
                 new HeaderMetadata("Gameplay", showPreview: true),
                 nameof(Settings.StaticVocalsMode),
                 nameof(Settings.UseThreeLaneLyricsInHarmony),
+                nameof(Settings.VocalHighwayAtScreenTop),
+                nameof(Settings.VocalHighwayCompression),
                 nameof(Settings.EnableTrackEffects),
                 nameof(Settings.EnableHighwayAnimation),
                 nameof(Settings.KickBounceMultiplier),

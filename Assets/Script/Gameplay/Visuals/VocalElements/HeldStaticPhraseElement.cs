@@ -3,6 +3,7 @@ using Cysharp.Text;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using YARG.Gameplay.Player;
 using static YARG.Gameplay.Visuals.StaticPhraseHelpers;
 
 namespace YARG.Gameplay.Visuals
@@ -64,6 +65,11 @@ namespace YARG.Gameplay.Visuals
 
         [SerializeField]
         private TextMeshPro _phraseText;
+
+        protected override void GameplayAwake()
+        {
+            _phraseText.fontSize *= GetComponentInParent<VocalTrack>().LyricScale;
+        }
 
         public void Initialize()
         {

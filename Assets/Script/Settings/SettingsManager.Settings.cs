@@ -371,6 +371,7 @@ namespace YARG.Settings
             public ToggleSetting MemoryStats { get; } = new(false, MemoryStatsCallback);
             public ToggleSetting ShowActivePlayers { get; } = new(false, ShowActivePlayersCallback);
             public ToggleSetting ShowActiveBots { get; } = new(false, ShowActiveBotsCallback);
+            public ToggleSetting ShowBuildName { get; } = new(true, ShowBuildNameCallback);
 
             public ToggleSetting ReduceNoteSpeedByDifficulty { get; } = new(true);
 
@@ -736,6 +737,8 @@ namespace YARG.Settings
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
+            public ToggleSetting VocalHighwayAtScreenTop { get; } = new(false);
+            public SliderSetting VocalHighwayCompression { get; } = new(0f, 0f, 50f, wholeNumbers: true);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);
@@ -1089,6 +1092,11 @@ namespace YARG.Settings
             private static void ShowActiveBotsCallback(bool value)
             {
                 StatsManager.Instance?.SetShowing(StatsManager.Stat.ActiveBots, value);
+            }
+
+            private static void ShowBuildNameCallback(bool value)
+            {
+                StatsManager.Instance?.SetShowing(StatsManager.Stat.BuildName, value);
             }
 
             private static void ShowRecommendedSongsCallback(bool value)

@@ -180,6 +180,7 @@ namespace YARG.Gameplay.Player
         private readonly List<VocalsPlayer> _vocalPlayers = new();
 
         private RectTransform _vocalsImage;
+        private bool _isAtScreenTop;
 
         private float _currentTrackTop;
         private Material _starpowerMaterial;
@@ -204,6 +205,19 @@ namespace YARG.Gameplay.Player
         public float TrackSpeed { get; private set; }
 
         public int LyricLaneCount { get; private set; }
+
+        /// <summary>
+        /// How much lyrics can outgrow a compressed lane before they have to shrink with it.
+        /// </summary>
+        private const float LYRIC_LANE_SLACK = 1.25f;
+
+        private float? _verticalScale;
+
+        // Cached so that changing the setting during a song can't put the layout out of step
+        public float VerticalScale =>
+            _verticalScale ??= 1f - SettingsManager.Settings.VocalHighwayCompression.Value / 100f;
+
+        public float LyricScale => Mathf.Min(1f, VerticalScale * LYRIC_LANE_SLACK);
 
         [HideInInspector]
         public bool AllowStarPower;
@@ -330,6 +344,8 @@ namespace YARG.Gameplay.Player
         public void InitializeCamera(RectTransform vocalsImage)
         {
             _vocalsImage = vocalsImage;
+            MoveToScreenTopIfEnabled();
+            CompressVertically();
 
             // Reset the Rect to full screen. HighwayCameraRendering applies the vocal layout
             // through the orthographic projection matrix.
@@ -338,6 +354,36 @@ namespace YARG.Gameplay.Player
             // Disable standalone rendering. HighwayCameraRendering still uses this camera
             // as a matrix/config source for shared highway rendering.
             _trackCamera.enabled = false;
+        }
+
+        private void MoveToScreenTopIfEnabled()
+        {
+            _isAtScreenTop = SettingsManager.Settings.VocalHighwayAtScreenTop.Value;
+            if (_isAtScreenTop)
+            {
+                _vocalsImage.anchoredPosition = _vocalsImage.anchoredPosition.WithY(0f);
+            }
+        }
+
+        private void CompressVertically()
+        {
+            _vocalsImage.sizeDelta = _vocalsImage.sizeDelta.WithY(_vocalsImage.sizeDelta.y * VerticalScale);
+            _countdownDisplay.transform.localScale *= LyricScale;
+
+            foreach (var lyricPool in _lyricContainer.LyricPools)
+            {
+                KeepUncompressed(lyricPool.transform);
+            }
+
+            foreach (var heldPhraseElement in _staticLyricHoldText)
+            {
+                KeepUncompressed(heldPhraseElement.transform);
+            }
+        }
+
+        public void KeepUncompressed(Transform trackElement)
+        {
+            trackElement.localScale = trackElement.localScale.WithZ(trackElement.localScale.z / VerticalScale);
         }
 
         public Rect GetVocalLayoutRect()
@@ -353,9 +399,11 @@ namespace YARG.Gameplay.Player
             float heightNormalized = heightPixels / Screen.height;
             float widthNormalized = widthPixels / Screen.width;
 
-            // Center horizontally and position below stats overlay
+            // Center horizontally and position below stats overlay, unless the highway goes behind it
             float xPos = (1.0f - widthNormalized) / 2.0f;
-            var statsHeightNormalized = StatsManager.Instance.GetComponent<RectTransform>().ToScreenSpace().height / Screen.height;
+            var statsHeightNormalized = _isAtScreenTop
+                ? 0f
+                : StatsManager.Instance.GetComponent<RectTransform>().ToScreenSpace().height / Screen.height;
             float yPos = 1.0f - heightNormalized - statsHeightNormalized;
 
             return new Rect(xPos, yPos, widthNormalized, heightNormalized);
@@ -617,6 +665,7 @@ namespace YARG.Gameplay.Player
         public VocalPercussionTrack CreatePercussionTrack()
         {
             var percussionTrack = Instantiate(_percussionTrackPrefab, _percussionTrackContainer);
+            KeepUncompressed(percussionTrack.transform);
 
             // Space out the percussion tracks evenly
             const float FULL_HEIGHT = TRACK_TOP_ONE_LANE - TRACK_BOTTOM;
