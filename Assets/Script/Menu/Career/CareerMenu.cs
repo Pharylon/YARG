@@ -21,6 +21,7 @@ using YARG.Menu.ListMenu;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
+using YARG.Player;
 using YARG.Scores;
 using YARG.Settings;
 using YARG.Settings.Customization;
