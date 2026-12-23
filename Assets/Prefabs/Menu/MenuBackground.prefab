@@ -283,6 +283,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _cameraContainer: {fileID: 4748893067900258300}
   _camera: {fileID: 4748893067600211345}
+  _defaultBackdrop:
+  - {fileID: 4748893069292999218}
+  - {fileID: 4748893069150177235}
+  - {fileID: 4748893067795282371}
 --- !u!1 &4748893069150177235
 GameObject:
   m_ObjectHideFlags: 0

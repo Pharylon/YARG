@@ -89,11 +89,21 @@ namespace YARG.Venue.Characters
 
             _isCustomCharacter = isCustom;
 
-            _lipsyncKey = GetExpressionKey(_expressionKey);
             _characterManager = characterManager;
+            _modelLevels = new BlittableModelLevel();
+            InitializeExpressions();
+
+            base.Initialize(characterManager, isCustom);
+
+            _rngHash = Animator.StringToHash("RNG");
+            HasRng = _intHashes.Contains(_rngHash);
+        }
+
+        public void InitializeExpressions()
+        {
+            _lipsyncKey = GetExpressionKey(_expressionKey);
             VrmInstance = GetComponent<Vrm10Instance>();
             _hasVrmInstance = VrmInstance != null;
-            _modelLevels = new BlittableModelLevel();
             _lipsyncEvents = new List<LipsyncEvent>();
             _singalongEvents = new List<PerformerEvent>();
 
@@ -108,11 +118,6 @@ namespace YARG.Venue.Characters
                     _customExpressions[clip.name] = VrmInstance.Vrm.Expression.CreateKey(clip);
                 }
             }
-
-            base.Initialize(characterManager, isCustom);
-
-            _rngHash = Animator.StringToHash("RNG");
-            HasRng = _intHashes.Contains(_rngHash);
         }
 
         public void InitializeLipsync(List<LipsyncEvent> lipsyncEvents, List<PerformerEvent> singalongEvents)
@@ -148,7 +153,7 @@ namespace YARG.Venue.Characters
             base.Update();
         }
 
-        private void ProcessLipsync(double time)
+        public void ProcessLipsync(double time)
         {
             if (!_hasLipsyncAssigned)
             {
@@ -251,7 +256,7 @@ namespace YARG.Venue.Characters
             _expression.SetWeight(_lipsyncKey, lipsyncEvent.Value);
         }
 
-        private void ResetExpressions()
+        public void ResetExpressions()
         {
             if (!_hasVrmInstance)
             {
@@ -316,7 +321,7 @@ namespace YARG.Venue.Characters
             SetSpringPause(false);
         }
 
-        private static bool IsMouthShape(LipsyncType type)
+        public static bool IsMouthShape(LipsyncType type)
         {
             return type switch
             {
