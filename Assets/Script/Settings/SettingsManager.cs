@@ -172,6 +172,7 @@ namespace YARG.Settings
                 nameof(Settings.SongBackgroundOpacity),
                 nameof(Settings.VenueRenderingQuality),
                 nameof(Settings.VenueAntiAliasing),
+                nameof(Settings.VenueAmbientOcclusion),
                 nameof(Settings.VenuePostProcessing),
                 nameof(Settings.ReduceFlashingLights),
 
