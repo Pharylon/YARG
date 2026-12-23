@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using YARG.Core.Input;
+using YARG.Menu.Main;
 using YARG.Menu.Navigation;
 
 namespace YARG.Menu.Content
@@ -25,6 +26,11 @@ namespace YARG.Menu.Content
                 NavigationScheme.Entry.NavigateDown,
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () => MenuManager.Instance.PopMenu())
             }, true));
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(true);
+            }
         }
 
         public void CharacterSelect()
@@ -51,6 +57,11 @@ namespace YARG.Menu.Content
         private void OnDisable()
         {
             Navigator.Instance?.PopScheme();
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(false);
+            }
         }
     }
 }

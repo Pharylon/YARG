@@ -2,6 +2,7 @@
 using UnityEngine;
 using YARG.Core.Input;
 using YARG.Menu.Career;
+using YARG.Menu.Main;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
@@ -28,6 +29,11 @@ namespace YARG.Menu
                 NavigationScheme.Entry.NavigateDown,
                 new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", () => MenuManager.Instance.PopMenu())
             }, true));
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(true);
+            }
         }
 
         public void CareerList()
@@ -58,6 +64,11 @@ namespace YARG.Menu
         private void OnDisable()
         {
             Navigator.Instance?.PopScheme();
+
+            if (MainMenuBackground.Instance != null)
+            {
+                MainMenuBackground.Instance.SetLoungeVisible(false);
+            }
         }
     }
 }

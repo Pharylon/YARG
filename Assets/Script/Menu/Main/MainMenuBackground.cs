@@ -27,6 +27,7 @@ namespace YARG.Menu.Main
         private AssetBundle      _loungeBundle;
         private LoungeBackground _lounge;
         private bool             _isLoungeWanted;
+        private bool             _isLoungeShown;
         private Vector2          _cursorOffset;
 
         private void Start()
@@ -65,6 +66,15 @@ namespace YARG.Menu.Main
             }
         }
 
+        private void LateUpdate()
+        {
+            // Going from one menu to another hides and shows the lounge within a frame, which must not restart it
+            if (_lounge != null && _isLoungeShown != _isLoungeWanted)
+            {
+                ShowLoungeOrDefaultBackdrop();
+            }
+        }
+
         private void MoveLoungeCamera(Vector2 cursor, float followRate)
         {
             // Metres the camera moves between the edges of the screen; more would show past the ends of the set
@@ -97,7 +107,7 @@ namespace YARG.Menu.Main
 
                 _lounge = lounge;
                 _lounge.StartFadeIn();
-                SetLoungeVisible(_isLoungeWanted);
+                ShowLoungeOrDefaultBackdrop();
             }
             catch (OperationCanceledException)
             {
@@ -156,12 +166,12 @@ namespace YARG.Menu.Main
         public void SetLoungeVisible(bool isVisible)
         {
             _isLoungeWanted = isVisible;
-            if (_lounge == null)
-            {
-                return;
-            }
+        }
 
-            if (isVisible)
+        private void ShowLoungeOrDefaultBackdrop()
+        {
+            _isLoungeShown = _isLoungeWanted;
+            if (_isLoungeShown)
             {
                 _lounge.Show();
             }
@@ -170,10 +180,10 @@ namespace YARG.Menu.Main
                 _lounge.gameObject.SetActive(false);
             }
 
-            _camera.enabled = !isVisible;
+            _camera.enabled = !_isLoungeShown;
             foreach (var backdropObject in _defaultBackdrop)
             {
-                backdropObject.SetActive(!isVisible);
+                backdropObject.SetActive(!_isLoungeShown);
             }
         }
 
