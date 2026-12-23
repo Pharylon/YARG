@@ -2926,6 +2926,14 @@
                 "Name": "Use Three Lyric Lanes In Harmony",
                 "Description": "If enabled, the game will display three lyric lanes in harmony mode (one for each harmony). When disabled, the game will combine the lyrics of harmonies 2 and 3 into one lane at the top."
             },
+            "VocalHighwayAtScreenTop": {
+                "Name": "Vocal Highway At Top Of Screen",
+                "Description": "Moves the vocal highway up to the top edge of the screen, behind the status bar."
+            },
+            "VocalHighwayCompression": {
+                "Name": "Vocal Highway Compression (%)",
+                "Description": "Reduces the height of the vocal highway by this percentage. Lyrics only shrink when they no longer fit."
+            },
             "EnableTrackEffects": {
                 "Name": "Enable Track Effects",
                 "Description": "If enabled, the game will display track effects for unison, solo, and drum SP activation phrases."

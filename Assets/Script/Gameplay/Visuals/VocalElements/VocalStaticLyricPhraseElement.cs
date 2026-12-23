@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
+using YARG.Gameplay.Player;
 using static YARG.Gameplay.Visuals.StaticPhraseHelpers;
 
 namespace YARG.Gameplay.Visuals
@@ -69,6 +70,12 @@ namespace YARG.Gameplay.Visuals
             _x = x;
             _builder = ZString.CreateStringBuilder(false);
             _lastRenderState = int.MinValue;
+        }
+
+        protected override void GameplayAwake()
+        {
+            base.GameplayAwake();
+            _phraseText.fontSize *= GetComponentInParent<VocalTrack>().LyricScale;
         }
 
         protected override void InitializeElement()

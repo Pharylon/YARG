@@ -736,6 +736,8 @@ namespace YARG.Settings
             public SliderSetting SongBackgroundOpacity { get; } = new(1f, 0f, 1f);
             public ToggleSetting StaticVocalsMode { get; } = new(false);
             public ToggleSetting UseThreeLaneLyricsInHarmony { get; } = new(true);
+            public ToggleSetting VocalHighwayAtScreenTop { get; } = new(false);
+            public SliderSetting VocalHighwayCompression { get; } = new(0f, 0f, 50f, wholeNumbers: true);
             public ToggleSetting EnableTrackEffects { get; } = new(true);
             public ToggleSetting EnableHighwayAnimation { get; } = new(true);
             public SliderSetting KickBounceMultiplier { get; } = new(1f, 0f, 2f);

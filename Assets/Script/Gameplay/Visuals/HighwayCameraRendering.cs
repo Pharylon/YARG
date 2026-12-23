@@ -412,7 +412,8 @@ namespace YARG.Gameplay.Visuals
                 var projMatrix = camera.projectionMatrix;
                 if (_vocalTrack != null && camera == _vocalTrack.GetTrackCamera())
                 {
-                    projMatrix = GetOrthographicProjectionMatrix(camera, _vocalTrack.GetVocalLayoutRect());
+                    projMatrix = GetOrthographicProjectionMatrix(camera, _vocalTrack.GetVocalLayoutRect(),
+                        _vocalTrack.VerticalScale);
                     camera.projectionMatrix = projMatrix;
                 }
                 else
@@ -443,7 +444,8 @@ namespace YARG.Gameplay.Visuals
             }
         }
 
-        private static Matrix4x4 GetOrthographicProjectionMatrix(Camera camera, Rect layoutRect)
+        private static Matrix4x4 GetOrthographicProjectionMatrix(Camera camera, Rect layoutRect,
+            float verticalScale)
         {
             // Calculate the "Actual" screen aspect ratio
             float screenAspect = (float)Screen.width / Screen.height;
@@ -454,7 +456,8 @@ namespace YARG.Gameplay.Visuals
 
             // Derive the TOTAL world width based on the SCREEN aspect ratio.
             // This is the step that prevents horizontal squishing or "too small" rendering.
-            float totalWorldWidth = totalWorldHeight * screenAspect;
+            // The vertical scale is divided back out so that a compressed rect only shrinks vertically.
+            float totalWorldWidth = totalWorldHeight * verticalScale * screenAspect;
 
             // Calculate the center of the target Rect in 0-1 space
             float centerX = layoutRect.x + layoutRect.width / 2.0f;

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
@@ -37,6 +38,8 @@ namespace YARG.Gameplay.Player
         };
 
         public float TrackSpeed { get; set; }
+
+        public IEnumerable<Pool> LyricPools => _scrollingPools.Concat(_staticPools);
 
         private string _lastSecondHarmonyLyric;
         private TextMeshPro[] _scrollingWidthTesters;

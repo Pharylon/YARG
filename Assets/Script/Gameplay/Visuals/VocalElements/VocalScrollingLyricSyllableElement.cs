@@ -57,6 +57,12 @@ namespace YARG.Gameplay.Visuals
             _allowHiding = allowHiding;
         }
 
+        protected override void GameplayAwake()
+        {
+            base.GameplayAwake();
+            _lyricText.fontSize *= VocalTrack.LyricScale;
+        }
+
         protected override void InitializeElement()
         {
             _lyricText.text = _preparedLyric.DisplayText;
