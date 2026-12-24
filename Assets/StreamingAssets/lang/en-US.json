@@ -2389,8 +2389,8 @@
                 "Description": "If enabled, the game will disable anti-aliasing, and use lower quality models and textures. This will significantly increase performance."
             },
             "LyricDisplay": {
-                "Name": "Lyric Display",
-                "Description": "Choose how the lyric bar in game should be displayed.",
+                "Name": "Karaoke Lyric Bar",
+                "Description": "Choose the background of the lyric bar, or turn the bar off. Doesn't affect lyrics on the vocal track.",
                 "Dropdown": {
                     "Compatibility": "Compatibility Mode",
                     "Disabled": "Disabled",
@@ -2400,7 +2400,7 @@
                 }
             },
             "KeepLyricBar": {
-                "Name": "Keep Lyric Bar",
+                "Name": "Show Lyric Bar With Singers",
                 "Description": "Displays the karaoke lyric bar below the vocal track while singers are playing."
             },
             "MasterMusicVolume": {
