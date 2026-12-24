@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Cysharp.Threading.Tasks;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Serialization;
 using YARG.Assets.Script.Helpers;
@@ -41,6 +42,8 @@ namespace YARG.Gameplay.Player
         public double SpawnTimeOffset => (ZeroFadePosition + _spawnAheadDelay + -STRIKE_LINE_POS) / NoteSpeed;
 
         protected TrackView TrackView { get; private set; }
+        internal UniTask NoteWarmup { get; private protected set; }
+        internal UniTask EffectWarmup { get; private protected set; }
 
         private readonly HoldTracker _startHold = new(
             holdTime: START_HOLD_SECONDS,
@@ -336,6 +339,12 @@ namespace YARG.Gameplay.Player
         where TEngine : BaseEngine
         where TNote : Note<TNote>
     {
+#if ENABLE_PROFILER
+        private static readonly ProfilerMarker _effectsMarker = new("YARG.Track.UpdateEffects");
+        private static readonly ProfilerMarker _spawnMarker = new("YARG.Track.SpawnEffect");
+        private static readonly ProfilerMarker _enableMarker = new("YARG.Track.EnableEffect");
+#endif
+
         public TEngine Engine { get; private set; }
 
         public override BaseEngine BaseEngine => Engine;
@@ -440,6 +449,7 @@ namespace YARG.Gameplay.Player
             ResetNoteCounters();
 
             FinishInitialization();
+            NoteWarmup = PrewarmNotesAsync();
 
             SongLength = (float) chart.GetEndTime();
 
@@ -543,6 +553,13 @@ namespace YARG.Gameplay.Player
             TrackMaterial.Initialize(Player.HighwayPreset);
             CameraPositioner.Initialize(Player.CameraPreset);
             FinalizeTrackEffects();
+
+            // Exercise first-use setup before playback. Leave the queue and chart data
+            // untouched so the real spawn still evaluates the current star power state.
+            if (_upcomingEffects.TryPeek(out var first) && EffectPool.TakeWithoutEnabling() is TrackEffectElement element)
+            {
+                EffectWarmup = element.PrewarmAsync(first);
+            }
 
             GameManager.EngineManager.OnPlayerFailed += OnPlayerFailed;
             GameManager.EngineManager.OnPlayerRevived += OnPlayerRevived;
@@ -792,6 +809,67 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        // Exercise scoring on a detached one-note bot with no live notes or player callbacks.
+        protected virtual Fret PrewarmHit() => null;
+
+        private async UniTask PrewarmNotesAsync()
+        {
+            // Warm the opening chord and the first sustain under the loading screen.
+            // Skip lane events and leave NoteIndex and hit state untouched.
+            if (NotePool.AllSpawned.Count != 0) return;
+
+            Fret fret = null;
+            try
+            {
+                bool warmedChord = false;
+                bool warmedSustain = false;
+                foreach (var chord in Notes)
+                {
+                    if (chord.IsBigRockEnding) continue;
+
+                    foreach (var note in chord.AllNotes)
+                    {
+                        if (warmedChord && (warmedSustain || note.TickLength == 0)) continue;
+
+                        SpawnNote(note);
+                        warmedSustain |= note.TickLength > 0;
+                    }
+
+                    warmedChord = true;
+                    if (warmedSustain || chord is DrumNote) break;
+                }
+
+                if (NotePool.AllSpawned.Count == 0) return;
+
+                // Future notes would otherwise be outside the highway camera's view.
+                foreach (BaseElement element in NotePool.AllSpawned)
+                {
+                    var position = element.transform.localPosition;
+                    position.z = 0f;
+                    element.transform.localPosition = position;
+                }
+
+                fret = PrewarmHit();
+                await UniTask.WaitForEndOfFrame();
+
+                if (NotePool == null) return;
+
+                // HitNote may return the element to the pool.
+                for (int i = NotePool.AllSpawned.Count - 1; i >= 0; i--)
+                {
+                    if (NotePool.AllSpawned[i] is INoteElement note) note.HitNote();
+                }
+            }
+            finally
+            {
+                if (fret != null) fret.EndHitWarmup();
+                if (NotePool != null)
+                {
+                    NotePool.ReturnAllObjects();
+                }
+            }
+        }
+
         private void UpdateNotes(double visualTime)
         {
             while (NoteIndex < Notes.Count && Notes[NoteIndex].Time <= visualTime + SpawnTimeOffset)
@@ -938,8 +1016,14 @@ namespace YARG.Gameplay.Player
 
         private void UpdateTrackEffects(double time)
         {
+#if ENABLE_PROFILER
+            using var effectsSample = _effectsMarker.Auto();
+#endif
             if (_upcomingEffects.TryPeek(out var nextEffect) && nextEffect.Time <= time + SpawnTimeOffset)
             {
+#if ENABLE_PROFILER
+                using var spawnSample = _spawnMarker.Auto();
+#endif
                 SpawnEffect(nextEffect, false);
             }
 
@@ -1097,6 +1181,9 @@ namespace YARG.Gameplay.Player
             }
 
             ((TrackEffectElement) poolable).EffectRef = nextEffect;
+#if ENABLE_PROFILER
+            using var enableSample = _enableMarker.Auto();
+#endif
             _currentEffects.Add((TrackEffectElement) poolable);
             poolable.EnableFromPool();
         }
@@ -1358,7 +1445,11 @@ namespace YARG.Gameplay.Player
 
             if (!GameManager.IsSeekingReplay)
             {
-                UpdateMuteState(note, false);
+                if (IsStemMuted)
+                {
+                    UpdateMuteState(note, false);
+                }
+
                 if (_currentMultiplier != _previousMultiplier)
                 {
                     _previousMultiplier = _currentMultiplier;

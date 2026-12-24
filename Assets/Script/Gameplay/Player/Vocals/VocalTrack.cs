@@ -386,6 +386,18 @@ namespace YARG.Gameplay.Player
             trackElement.localScale = trackElement.localScale.WithZ(trackElement.localScale.z / VerticalScale);
         }
 
+        internal void UpdateNoteVisibility(float halfWidth)
+        {
+            foreach (var pool in _notePools)
+            {
+                var notes = pool.AllSpawned;
+                for (int i = 0; i < notes.Count; i++)
+                {
+                    ((VocalNoteElement) notes[i]).UpdateVisibility(halfWidth);
+                }
+            }
+        }
+
         public Rect GetVocalLayoutRect()
         {
             var vocalsSize = _vocalsImage.ToScreenSpace();
