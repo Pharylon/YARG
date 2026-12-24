@@ -501,10 +501,42 @@ namespace YARG.Menu.Main
             float yaw = Mathf.Atan2(toTarget.x, toTarget.z) * Mathf.Rad2Deg;
             float pitch = -Mathf.Atan2(toTarget.y, new Vector2(toTarget.x, toTarget.z).magnitude) * Mathf.Rad2Deg;
             var target = new Vector2(Mathf.Clamp(yaw, -MAX_YAW, MAX_YAW), Mathf.Clamp(pitch, -MAX_PITCH, MAX_PITCH));
+            target.x = TurnFaceFromCamera(target.x);
 
             _look = deltaTime > 0f
                 ? Vector2.SmoothDamp(_look, target, ref _lookVelocity, SMOOTH_TIME, Mathf.Infinity, deltaTime)
                 : target;
+        }
+
+        // Someone in the foreground staring out of the screen breaks the scene
+        private float TurnFaceFromCamera(float yaw)
+        {
+            // What the head wanders by itself
+            const float WANDER_DEGREES = 4f;
+            const float THREE_QUARTER_VIEW = 45f;
+            const float SLIGHTLY_TURNED = 25f;
+
+            float minDegreesFromCamera;
+            switch (_seat.Type)
+            {
+                case VenueCharacter.CharacterType.Vocals:
+                    minDegreesFromCamera = THREE_QUARTER_VIEW + WANDER_DEGREES;
+                    break;
+                case VenueCharacter.CharacterType.Drums:
+                    minDegreesFromCamera = SLIGHTLY_TURNED + WANDER_DEGREES;
+                    break;
+                default:
+                    return yaw;
+            }
+
+            var toCamera = Quaternion.Inverse(transform.rotation) *
+                (_lounge.CameraMount.position - _head.Transform.position);
+            float cameraYaw = Mathf.Atan2(toCamera.x, toCamera.z) * Mathf.Rad2Deg;
+            float awayFromCamera = cameraYaw > 0f ? -1f : 1f;
+            float degreesFromCamera = Mathf.DeltaAngle(cameraYaw, yaw) * awayFromCamera;
+            return degreesFromCamera < minDegreesFromCamera
+                ? cameraYaw + awayFromCamera * minDegreesFromCamera
+                : yaw;
         }
 
         private Vector3 PickLookTarget()
