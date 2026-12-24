@@ -305,7 +305,7 @@ namespace YARG.Menu.Overshell
             RefreshLit();
         }
 
-        public bool Press(StripKey key)
+        public void Press(StripKey key)
         {
             bool endsEditing = key.Kind == KeyAction.Confirm ||
                 key.Kind == KeyAction.Back ||
@@ -313,32 +313,32 @@ namespace YARG.Menu.Overshell
             if (_editing != null && endsEditing)
             {
                 EndEditing();
-                return true;
+                return;
             }
 
             switch (key.Kind)
             {
                 case KeyAction.Up:
                     MoveSelection(direction: -1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Down:
                     MoveSelection(direction: 1, isRepeat: key.IsHeldRepeat);
-                    return true;
+                    break;
                 case KeyAction.Left:
-                    return StepSelectedStepper(-1);
+                    StepSelectedStepper(-1);
+                    break;
                 case KeyAction.Right:
-                    return StepSelectedStepper(1);
+                    StepSelectedStepper(1);
+                    break;
                 case KeyAction.Confirm:
                     Confirm();
-                    return true;
+                    break;
                 case KeyAction.Back:
                     _cardModel.Back();
-                    return true;
+                    break;
                 case KeyAction.Start:
                     _cardModel.ToggleExpanded();
-                    return true;
-                default:
-                    return false;
+                    break;
             }
         }
 
@@ -360,16 +360,15 @@ namespace YARG.Menu.Overshell
             }
         }
 
-        private bool StepSelectedStepper(int direction)
+        private void StepSelectedStepper(int direction)
         {
             var selected = SelectedRow;
             if (selected == null || !selected.IsStepper)
             {
-                return false;
+                return;
             }
 
             selected.Step(direction);
-            return true;
         }
 
         private void Confirm()
@@ -1275,27 +1274,23 @@ namespace YARG.Menu.Overshell
                 return;
             }
 
-            var nameRows = profileRows.Where(row => !row.Shown.BodyColor.HasValue).ToList();
-            var sizingRows = nameRows.Count > 0 ? nameRows : profileRows;
             var inset = AvatarInset.For(profileRows[0].BaseHeight, Width);
             float innerWidth = InnerWidth(profileRows[0]);
             float centeredWidth = innerWidth - inset.NameStart * 2;
-            float centeredSize = SharedNameSize(sizingRows, centeredWidth);
-            bool centered = centeredSize >= MIN_CENTERED_NAME_FONT_SIZE;
-            int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge);
-            float nameWidth = innerWidth - inset.NameStart - rightPadding;
-            float sharedSize = centered ? centeredSize : SharedNameSize(sizingRows, nameWidth);
+            float sharedSize = SharedNameSize(profileRows, centeredWidth);
             foreach (var row in profileRows)
             {
+                row.Item.SetTagFontSize(sharedSize * SEAT_TAG_SIZE_SCALE);
+                bool centered = FittingNameSize(row, centeredWidth) >= MIN_CENTERED_NAME_FONT_SIZE;
+                int rightPadding = centered ? inset.NameStart : Mathf.CeilToInt(inset.Edge + row.Item.TagWidth);
+                float nameWidth = innerWidth - inset.NameStart - rightPadding;
                 row.AvatarLayout.padding = new RectOffset(
                     left: inset.NameStart,
                     right: rightPadding,
                     top: 0,
                     bottom: 0);
                 float ownSize = Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, FittingNameSize(row, nameWidth));
-                float fittedSize = Mathf.Min(sharedSize, ownSize);
-                row.Item.FixBodySize(fittedSize);
-                row.Item.SetTagFontSize(fittedSize * SEAT_TAG_SIZE_SCALE);
+                row.Item.FixBodySize(Mathf.Min(sharedSize, ownSize));
             }
         }
 
@@ -1305,8 +1300,12 @@ namespace YARG.Menu.Overshell
             return row.Item.BodyWidth + padding.left + padding.right;
         }
 
-        private static float SharedNameSize(List<RowView> rows, float nameWidth) =>
-            Mathf.Max(MIN_PROFILE_NAME_FONT_SIZE, rows.Min(row => FittingNameSize(row, nameWidth)));
+        private static float SharedNameSize(List<RowView> rows, float centeredWidth) =>
+            rows.Where(row => !row.Shown.BodyColor.HasValue)
+                .Select(row => FittingNameSize(row, centeredWidth))
+                .Where(size => size >= MIN_CENTERED_NAME_FONT_SIZE)
+                .DefaultIfEmpty(VALUE_FONT_SIZE)
+                .Min();
 
         private static float FittingNameSize(RowView row, float nameWidth)
         {
